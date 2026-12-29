@@ -1,0 +1,83 @@
+// The in-game HUD. Writes to the DOM only when a value has changed.
+import { POWERUPS } from '../data/powerups.js';
+import { fmt, paintArt } from './screens.js';
+
+const $ = id => document.getElementById(id);
+
+export class Hud {
+  constructor() {
+    this.el = Object.fromEntries(['h-label', 'h-title', 'h-score', 'h-mult', 'h-progress', 'h-lives', 'h-extra', 'h-heat', 'h-fx', 'heat'].map(k => [k, $(k)]));
+    this.bar = this.el['h-progress'].firstElementChild;
+    this.fill = this.el.heat.firstElementChild;
+    this.memo = {};
+  }
+
+  reset(session) {
+    this.memo = {};
+    this.session = session;
+    this.shown = session.sim.score;
+  }
+
+  set(key, value, apply) {
+    if (this.memo[key] === value) return;
+    this.memo[key] = value;
+    apply(value);
+  }
+
+  update(sim, dt) {
+    const { el, session } = this;
+    const text = (id, v) => this.set(id, v, x => { el[id].textContent = x; });
+    this.shown += (sim.score - this.shown) * Math.min(1, dt * 14);
+    if (Math.abs(sim.score - this.shown) < 1) this.shown = sim.score;
+    text('h-score', fmt(this.shown));
+    const m = sim.mult() * (sim.mania > 0 ? 2 : 1);
+    text('h-mult', m > 1 ? `×${m}` : '');
+    const mode = session.spec.mode;
+    text('h-label', {
+      classic: `Stage ${session.label}`, challenge: `Mission ${session.label}`, lab: `Experiment ${session.label}`, daily: 'Daily challenge',
+      endless: `Row ${sim.stats.depth}`, time: `Wall ${sim.boardIndex + 1}`, boss: session.spec.id === 'gauntlet' ? `Boss ${sim.boardIndex + 1} of 5` : `Boss ${session.label}`,
+    }[mode]);
+    text('h-title', sim.boss ? sim.boss.def.name : session.title);
+    this.set('prog', Math.round(sim.progress() * 100), v => {
+      this.bar.style.transform = `scaleX(${v / 100})`;
+      el['h-progress'].setAttribute('aria-valuenow', v);
+    });
+    this.set('boss', !!sim.boss, v => el['h-progress'].classList.toggle('boss', v));
+    this.set('lives', sim.lives, n => {
+      el['h-lives'].innerHTML = !Number.isFinite(n) ? '' : n > 4 ? `<i></i>× ${n}` : '<i></i>'.repeat(Math.max(0, n));
+      el['h-lives'].setAttribute('aria-label', Number.isFinite(n) ? `${n} lives` : '');
+    });
+
+    const o = sim.objective;
+    let extra = '';
+    let warn = false;
+    if (sim.timeLeft !== null) {
+      const t = Math.ceil(sim.timeLeft);
+      extra = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+      warn = t <= 10;
+    } else if (sim.touchesLeft !== null) {
+      extra = `${Math.max(0, sim.touchesLeft)} touches`;
+      warn = sim.touchesLeft <= 5;
+    } else if (sim.protectLeft !== null) extra = `${sim.protectLeft + 1} porcelain`;
+    else if (o.type === 'survive') extra = `${Math.max(0, Math.ceil(o.n - sim.time))}s left`;
+    if (o.type === 'combo') extra = `Combo ${sim.combo} of ${o.n}`;
+    if (o.type === 'mania') extra = `Mania ${sim.stats.manias} of ${o.n}`;
+    if (o.type === 'shards') extra += `  ${sim.stats.shards} of ${o.n}`;
+    text('h-extra', extra);
+    this.set('warn', warn, v => el['h-extra'].classList.toggle('warn', v));
+
+    this.set('heat', Math.round(sim.heat), v => { this.fill.style.transform = `scaleX(${v / 100})`; });
+    const full = sim.heat >= 100 && sim.mania <= 0;
+    this.set('full', full, v => el.heat.classList.toggle('full', v));
+    text('h-heat', sim.mania > 0 ? 'Mania!' : full ? 'Go Mania' : 'Heat');
+
+    const fx = Object.keys(sim.fx);
+    this.set('fx', fx.join() + sim.shield, () => {
+      el['h-fx'].innerHTML = [...fx, ...(sim.shield ? ['shield'] : [])].map(k => `<div class="chip ${POWERUPS[k].bad ? 'bad' : ''}" title="${POWERUPS[k].name}"><canvas data-art="icon" data-id="${k}" width="30" height="30" style="width:30px;height:30px"></canvas><span>${POWERUPS[k].name}</span><em data-k="${k}" style="font-style:normal"></em></div>`).join('');
+      paintArt(el['h-fx']);
+      for (const k of Object.keys(this.memo)) if (k.startsWith('t-')) delete this.memo[k];
+    });
+    for (const k of fx) this.set(`t-${k}`, Math.ceil(sim.fx[k]), v => { const e = el['h-fx'].querySelector(`[data-k=${k}]`); if (e) e.textContent = v; });
+    if (sim.shield) this.set('t-shield', sim.shield, v => { const e = el['h-fx'].querySelector('[data-k=shield]'); if (e) e.textContent = v > 1 ? '×2' : ''; });
+  }
+}

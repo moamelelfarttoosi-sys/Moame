@@ -1,0 +1,16 @@
+{
+  "name": "brickmania",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BrickMania, a brick-breaking arcade game set in a ceramic kiln town",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/*.test.js",
+    "e2e": "node tests/e2e.mjs",
+    "build": "node tools/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

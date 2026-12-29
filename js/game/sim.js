@@ -1,0 +1,1074 @@
+// The whole game simulation. No DOM, canvas, audio or clock access: it is driven
+// by update(dt) and three inputs (setTarget, setKeys, action), and reports what
+// happened through `events`, which the presentation layer drains each frame.
+import {
+  W, H, COLS, CELL_W, CELL_H, GRID_X, GRID_Y, PADDLE_Y, PADDLE_W, PADDLE_H, BALL_R,
+  BREACH_Y, MAX_BALLS, COMBO_TIME, COMBO_STEP, MAX_MULT, MANIA_TIME,
+} from '../core/config.js';
+import { clamp, circleBox, circleCircle, circleRotatedBox, bounce } from '../core/physics.js';
+import { makeRng } from '../core/rng.js';
+import { BRICKS, parseCode, expandRow } from '../data/bricks.js';
+import { POWERUPS, OPPOSITE, rollPowerup } from '../data/powerups.js';
+import { makeRow } from '../data/procgen.js';
+import { createBoss } from './boss.js';
+
+const TAU = Math.PI * 2;
+let nextId = 1;
+
+export class Sim {
+  constructor(cfg) {
+    this.cfg = cfg;
+    this.mods = { ...cfg.mods };
+    this.rng = makeRng(cfg.seed ?? 1);
+    this.events = [];
+    this.state = 'play';
+    this.failReason = '';
+    this.started = false;
+    this.time = 0; // play time, excluding the wait before a launch
+    this.clock = 0; // ambient time, always running
+    this.endT = 0;
+
+    this.score = 0;
+    this.lives = cfg.lives ?? 3;
+    this.timeLeft = cfg.time ?? null;
+    this.touchesLeft = cfg.touches ?? null;
+    this.protectLeft = cfg.protect ?? null;
+    this.objective = cfg.objective ?? { type: 'clear' };
+    this.combo = 0;
+    this.comboT = 0;
+    this.heat = 0;
+    this.mania = 0;
+    this.rally = 0; // ball speed gained from paddle touches
+    this.stats = {
+      bricks: 0, touches: 0, maxCombo: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0,
+      explosions: 0, hoops: 0, secrets: 0, boards: 0, depth: 0,
+    };
+
+    const pw = PADDLE_W * (this.mods.paddle ?? 1);
+    this.paddle = { x: W / 2, vx: 0, w: pw, baseW: pw, h: PADDLE_H, cracks: 0, healT: 0, hurtT: 0, chillT: 0, hitT: 9 };
+    this.decks = [{ y: PADDLE_Y, dir: -1 }];
+    if (this.mods.twin) this.decks.push({ y: H - PADDLE_Y, dir: 1 });
+    this.target = W / 2;
+    this.keys = 0;
+    this.keyV = 0;
+
+    this.balls = [];
+    this.pickups = [];
+    this.shots = [];
+    this.lasers = [];
+    this.beams = [];
+    this.fx = {};
+    this.shield = 0;
+    this.laserT = 0;
+    this.sinceDrop = 0;
+    this.rainT = 3;
+    this.boardIndex = 0;
+    this.loadBoard(cfg.board);
+    this.serve();
+  }
+
+  emit(t, data) {
+    if (this.events.length < 600) this.events.push({ t, ...data });
+  }
+
+  // ---- Boards -------------------------------------------------------------
+
+  loadBoard(board) {
+    this.board = board;
+    this.bricks = [];
+    this.scrollY = 0;
+    this.queue = [];
+    this.sinceBreak = 0;
+    this.hoop = null;
+    this.hoopT = 14;
+    this.boss = null;
+    this.rowSerial = 0;
+    const top = board.top ?? GRID_Y;
+    (board.rows ?? []).forEach((row, r) => {
+      [...expandRow(row)].forEach((ch, c) => this.addCode(ch, c, r, top));
+    });
+    if (this.mods.wheel) this.buildWheel();
+    this.ents = (board.ents ?? []).map(e => ({ ...e, x0: e.x, y0: e.y, a: 0, t: 0, hitT: 9 }));
+    if (board.boss) this.boss = createBoss(board.boss, this);
+    this.descend = this.mods.descend ?? 0;
+    if (this.cfg.endless) this.fillEndless();
+    this.total = this.bricks.filter(b => b.need).length;
+    this.remaining = this.total;
+  }
+
+  addCode(ch, c, r, top = GRID_Y) {
+    const p = parseCode(ch);
+    if (!p) return null;
+    return this.addBrick(p.type, GRID_X + (c + 0.5) * CELL_W, top + (r + 0.5) * CELL_H, { c, r, color: p.color });
+  }
+
+  addBrick(type, x, y, extra = {}) {
+    const def = BRICKS[type];
+    const b = {
+      id: nextId++, type, x, y, y0: y - this.scrollY, w: CELL_W, h: CELL_H, hp: def.hp, max: def.hp, pts: def.pts,
+      color: 0, c: -1, r: -1, alive: true, ghost: false, need: !def.optional, vx: 0, vy: 0, hitT: 9, bornT: 0, t: 0, ...extra,
+    };
+    if (type === 'slider') b.vx = 62 * (x < W / 2 ? 1 : -1);
+    if (type === 'phase') b.t = (b.r % 2) * 2.1;
+    this.bricks.push(b);
+    return b;
+  }
+
+  buildWheel() {
+    const rings = [[52, 4, 1], [112, 10, -0.7], [176, 17, 0.5]];
+    const codes = ['P', '12a4E', '1a3E5'];
+    rings.forEach(([R, n, speed], i) => {
+      for (let k = 0; k < n; k++) {
+        const p = parseCode(codes[i][k % codes[i].length]);
+        this.addBrick(p.type, 0, 0, { color: p.color, w: 46, h: 24, orbit: { cx: W / 2, cy: 320, R, a: (k / n) * TAU, speed: speed * 0.55 } });
+      }
+    });
+    for (const b of this.bricks) this.moveBrick(b, 0);
+  }
+
+  fillEndless() {
+    if (!this.bricks.length) {
+      for (let r = 6; r >= 0; r--) this.pushEndlessRow(GRID_Y + (r + 0.5) * CELL_H);
+      return;
+    }
+    const y = this.lastRowY0 + this.scrollY;
+    if (y > GRID_Y + CELL_H * 1.5) this.pushEndlessRow(y - CELL_H);
+  }
+
+  pushEndlessRow(y) {
+    const depth = this.rowSerial++;
+    [...expandRow(makeRow(this.rng, depth))].forEach((ch, c) => {
+      const p = parseCode(ch);
+      if (p) this.addBrick(p.type, GRID_X + (c + 0.5) * CELL_W, y, { c, r: -depth, color: p.color });
+    });
+    this.lastRowY0 = y - this.scrollY;
+    this.stats.depth = Math.max(0, depth - 6);
+    if (depth > 6 && (depth - 6) % 25 === 0) {
+      this.lives++;
+      this.emit('life', { x: W / 2, y: 300 });
+    }
+  }
+
+  // ---- Input --------------------------------------------------------------
+
+  setTarget(x) {
+    this.target = this.mods.mirror ? W - x : x;
+  }
+
+  setKeys(dir) {
+    this.keys = this.mods.mirror ? -dir : dir;
+  }
+
+  // One verb: launch a held ball, otherwise spend a full heat gauge.
+  action() {
+    if (this.state !== 'play') return false;
+    const held = this.balls.filter(b => b.stuck);
+    if (held.length) {
+      for (const b of held) this.release(b);
+      this.started = true;
+      this.emit('launch', { x: this.paddle.x, y: PADDLE_Y });
+      return true;
+    }
+    if (this.heat >= 100 && this.mania <= 0) {
+      this.mania = MANIA_TIME;
+      this.stats.manias++;
+      this.emit('mania', { x: this.paddle.x, y: PADDLE_Y });
+      return true;
+    }
+    return false;
+  }
+
+  release(b, angle = null) {
+    const a = angle ?? clamp((b.offset / (this.paddle.w / 2)) * 1.05, -1.1, 1.1);
+    const s = this.speedFor(b);
+    b.stuck = false;
+    b.vx = Math.sin(a) * s;
+    b.vy = Math.cos(a) * s * this.decks[b.deck ?? 0].dir;
+  }
+
+  // ---- Balls --------------------------------------------------------------
+
+  addBall(props) {
+    const b = {
+      id: nextId++, x: W / 2, y: 0, vx: 0, vy: 0, r: BALL_R, small: false, stuck: false, offset: 0, deck: 0,
+      heldT: 0, spin: 0, chill: 0, idle: 0, portT: 0, bossT: 0, lastBlast: 0, ...props,
+    };
+    this.balls.push(b);
+    return b;
+  }
+
+  serve() {
+    this.rally = 0;
+    const n = this.mods.swarm ?? 1;
+    for (let i = 0; i < n; i++) {
+      const offset = n === 1 ? this.paddle.w * 0.12 : (i / (n - 1) - 0.5) * this.paddle.w * 0.9;
+      this.addBall({ stuck: true, small: n > 1, r: n > 1 ? 6 : BALL_R, offset });
+    }
+    this.holdBalls(0);
+  }
+
+  holdBalls(dt) {
+    for (const b of this.balls) {
+      if (!b.stuck) continue;
+      const deck = this.decks[b.deck];
+      b.x = clamp(this.paddle.x + b.offset, b.r, W - b.r);
+      b.y = deck.y + deck.dir * (PADDLE_H / 2 + b.r);
+      b.heldT += dt;
+      if (this.started && b.caught && b.heldT > 4) this.release(b);
+    }
+  }
+
+  speedFor(b) {
+    const base = (this.cfg.speed ?? 430) * (this.mods.speed ?? 1) + (this.cfg.endless ? Math.min(160, this.time * 0.4) : 0);
+    let s = Math.min(base * 1.5, base + this.rally);
+    if (this.fx.slow) s *= 0.68;
+    if (this.fx.rush) s *= 1.28;
+    if (this.mania > 0) s *= 1.12;
+    if (b.chill > 0) s *= 0.68;
+    return clamp(s, 220, 860);
+  }
+
+  stepBall(b, dt) {
+    if (b.stuck) return;
+    b.chill = Math.max(0, b.chill - dt);
+    b.portT = Math.max(0, b.portT - dt);
+    b.bossT = Math.max(0, b.bossT - dt);
+    b.idle += dt;
+    const wantR = (b.small ? 6 : BALL_R) * (this.fx.giant ? 2 : 1);
+    b.r += clamp(wantR - b.r, -40 * dt, 40 * dt);
+
+    const f = this.fieldAt(b.x, b.y);
+    b.vx += f.x * dt;
+    b.vy += f.y * dt;
+    if (this.fx.magnet && b.vy > 0 && b.y > 520 && !this.mods.twin) b.vx += clamp(this.paddle.x - b.x, -120, 120) * 9 * dt;
+    if (b.spin) {
+      const a = b.spin * dt;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      [b.vx, b.vy] = [b.vx * c - b.vy * s, b.vx * s + b.vy * c];
+      b.spin *= Math.exp(-1.6 * dt);
+      if (Math.abs(b.spin) < 0.02) b.spin = 0;
+    }
+    if (this.mods.gravity) {
+      b.vy += this.mods.gravity * dt;
+      const s = Math.hypot(b.vx, b.vy);
+      if (s > 1250) this.setSpeed(b, 1250);
+    } else {
+      this.setSpeed(b, this.speedFor(b));
+    }
+    // A ball stuck in a loop, away from the paddle and every brick, gets a nudge.
+    if (b.idle > 7) {
+      b.idle -= 1.5;
+      this.turn(b, this.rng.range(-0.6, 0.6));
+    }
+
+    const n = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 3));
+    const h = dt / n;
+    for (let i = 0; i < n && !b.dead && !b.stuck; i++) {
+      b.x += b.vx * h;
+      b.y += b.vy * h;
+      this.hitWalls(b);
+      this.hitDecks(b);
+      this.hitBricks(b);
+      this.hitEnts(b);
+      if (this.boss) this.boss.hitBall(b);
+    }
+  }
+
+  setSpeed(b, s) {
+    const v = Math.hypot(b.vx, b.vy);
+    if (v < 1e-6) {
+      b.vx = 0;
+      b.vy = -s;
+    } else {
+      b.vx *= s / v;
+      b.vy *= s / v;
+    }
+  }
+
+  turn(b, a) {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    [b.vx, b.vy] = [b.vx * c - b.vy * s, b.vx * s + b.vy * c];
+  }
+
+  // Stop near-horizontal paths, which would take forever to come back.
+  steepen(b) {
+    if (this.mods.gravity) return;
+    const s = Math.hypot(b.vx, b.vy);
+    const min = s * 0.22;
+    if (Math.abs(b.vy) < min) {
+      b.vy = (b.vy < 0 ? -1 : 1) * min;
+      b.vx = Math.sign(b.vx || 1) * Math.sqrt(Math.max(0, s * s - min * min));
+    }
+  }
+
+  fieldAt(x, y) {
+    let fx = 0;
+    let fy = 0;
+    const pull = (px, py, R, power) => {
+      const dx = px - x;
+      const dy = py - y;
+      const d = Math.hypot(dx, dy);
+      if (d > R || d < 1) return;
+      const k = (power * (1 - d / R)) / d;
+      fx += dx * k;
+      fy += dy * k;
+    };
+    for (const br of this.bricks) {
+      if (!br.alive) continue;
+      if (br.type === 'magnet') pull(br.x, br.y, 170, 900);
+      else if (br.type === 'repel') pull(br.x, br.y, 170, -900);
+    }
+    for (const e of this.ents) {
+      if (e.k === 'well') pull(e.x, e.y, e.R, e.power);
+      else if (e.k === 'wind' && y > e.y0 && y < e.y1) fx += e.ax;
+    }
+    if (this.boss) {
+      const p = this.boss.field;
+      if (p) pull(this.boss.x, this.boss.y, 420, p);
+      if (this.boss.gust) fx += this.boss.gust;
+    }
+    return { x: fx, y: fy };
+  }
+
+  hitWalls(b) {
+    if (this.mods.wrap) {
+      if (b.x < 0) b.x += W;
+      else if (b.x > W) b.x -= W;
+    } else if (b.x < b.r) {
+      b.x = b.r;
+      if (b.vx < 0) {
+        b.vx = -b.vx;
+        this.wallBounce(b);
+      }
+    } else if (b.x > W - b.r) {
+      b.x = W - b.r;
+      if (b.vx > 0) {
+        b.vx = -b.vx;
+        this.wallBounce(b);
+      }
+    }
+    if (this.mods.twin) {
+      if (b.y < -b.r * 2) this.loseBall(b);
+    } else if (b.y < b.r) {
+      b.y = b.r;
+      if (b.vy < 0) {
+        b.vy = -b.vy;
+        this.wallBounce(b);
+      }
+    }
+    if (this.shield && b.vy > 0 && b.y > H - 22 - b.r) {
+      this.shield--;
+      b.y = H - 22 - b.r;
+      b.vy = -Math.abs(b.vy);
+      if (this.mods.gravity) b.vy = -1000;
+      b.idle = 0;
+      this.emit('shield', { x: b.x, y: H - 22 });
+    } else if (b.y > H + b.r * 2) this.loseBall(b);
+  }
+
+  wallBounce(b) {
+    b.spin *= -0.4;
+    this.steepen(b);
+    this.emit('wall', { x: b.x, y: b.y });
+  }
+
+  hitDecks(b) {
+    const p = this.paddle;
+    this.decks.forEach((deck, i) => {
+      const toward = b.vy * deck.dir < 0;
+      if (!toward) return;
+      const hit = circleBox(b.x, b.y, b.r, p.x, deck.y, p.w / 2, PADDLE_H / 2);
+      if (!hit || (b.y - deck.y) * deck.dir < -PADDLE_H / 2) return;
+      const off = clamp((b.x - p.x) / (p.w / 2), -1, 1);
+      b.y = deck.y + deck.dir * (PADDLE_H / 2 + b.r);
+      this.stats.touches++;
+      b.idle = 0;
+      p.hitT = 0;
+      this.rally += 5;
+      if (this.fx.grip) {
+        Object.assign(b, { stuck: true, caught: true, heldT: 0, offset: b.x - p.x, deck: i, spin: 0 });
+        this.emit('grip', { x: b.x, y: deck.y });
+      } else {
+        let a = off * 1.06;
+        a = this.assist(b, a, deck);
+        const s = this.mods.gravity ? 1130 : this.speedFor(b);
+        b.vx = Math.sin(a) * s;
+        b.vy = Math.cos(a) * s * deck.dir;
+        b.spin = clamp(p.vx / 1400, -1, 1) * 0.85 * -deck.dir;
+        this.emit('paddle', { x: b.x, y: deck.y, spin: b.spin });
+      }
+      if (this.touchesLeft !== null) {
+        this.touchesLeft--;
+        if (this.touchesLeft < 0) this.lose('You ran out of touches.');
+      }
+    });
+  }
+
+  // When only a few bricks remain and the player keeps missing, lean the shot.
+  assist(b, a, deck) {
+    if (this.objective.type !== 'clear' || this.remaining > 4 || this.sinceBreak < 7 || this.boss) return a;
+    let best = null;
+    for (const br of this.bricks) {
+      if (!br.alive || !br.need) continue;
+      const d = Math.abs(br.x - b.x);
+      if (!best || d < best.d) best = { d, br };
+    }
+    if (!best) return a;
+    const to = Math.atan2(best.br.x - b.x, Math.abs(best.br.y - deck.y));
+    return a + (clamp(to, -1.1, 1.1) - a) * 0.8;
+  }
+
+  hitBricks(b) {
+    const pierce = this.mania > 0;
+    let best = null;
+    let bestBrick = null;
+    for (const br of this.bricks) {
+      if (!br.alive || br.ghost) continue;
+      if (Math.abs(b.y - br.y) > br.h / 2 + b.r) continue;
+      const hit = circleBox(b.x, b.y, b.r, br.x, br.y, br.w / 2, br.h / 2);
+      if (!hit) continue;
+      if (pierce) {
+        b.idle = 0;
+        this.damage(br, 99, 'ball', b);
+      } else if (!best || hit.d2 < best.d2 || (hit.d2 === best.d2 && hit.depth < best.depth)) {
+        best = hit;
+        bestBrick = br;
+      }
+    }
+    if (!best || !bestBrick.alive) return;
+    if (!bounce(b, best, bestBrick.vx, bestBrick.vy)) return;
+    this.steepen(b);
+    b.spin *= 0.5;
+    if (this.fx.blast) this.explode(b.x, b.y, 62, 1);
+    if (bestBrick.alive) this.damage(bestBrick, this.fx.giant ? 2 : 1, 'ball', b);
+    if (bestBrick.type !== 'steel') b.idle = 0;
+  }
+
+  hitEnts(b) {
+    for (const e of this.ents) {
+      if (e.k === 'rotor') {
+        const hit = circleRotatedBox(b.x, b.y, b.r, e.x, e.y, e.len / 2, 7, e.a);
+        if (!hit) continue;
+        const ox = -e.speed * (b.y - e.y);
+        const oy = e.speed * (b.x - e.x);
+        if (bounce(b, hit, ox, oy)) {
+          e.hitT = 0;
+          this.steepen(b);
+          this.emit('clink', { x: b.x, y: b.y });
+        }
+      } else if (e.k === 'bumper') {
+        const hit = circleCircle(b.x, b.y, b.r, e.x, e.y, e.r);
+        if (hit && bounce(b, hit)) {
+          e.hitT = 0;
+          this.steepen(b);
+          this.addScore(10, e.x, e.y, false);
+          this.emit('bumper', { x: e.x, y: e.y });
+        }
+      } else if (e.k === 'portal' && b.portT <= 0) {
+        for (const [x, y, tx, ty] of [[e.x, e.y, e.x2, e.y2], [e.x2, e.y2, e.x, e.y]]) {
+          if (Math.hypot(b.x - x, b.y - y) < e.r) {
+            b.x = tx;
+            b.y = ty;
+            b.portT = 0.5;
+            this.emit('portal', { x, y, x2: tx, y2: ty });
+            break;
+          }
+        }
+      }
+    }
+    const h = this.hoop;
+    if (h && Math.hypot(b.x - h.x, b.y - h.y) < h.r) {
+      this.hoop = null;
+      this.hoopT = this.rng.range(18, 28);
+      this.stats.hoops++;
+      this.addHeat(15);
+      this.addScore(500, h.x, h.y);
+      for (let i = 0; i < 5; i++) this.dropShard(h.x, h.y);
+      this.emit('hoopGet', { x: h.x, y: h.y });
+    }
+  }
+
+  loseBall(b) {
+    b.dead = true;
+    this.emit('ballLost', { x: b.x, y: Math.min(b.y, H) });
+  }
+
+  // ---- Damage and scoring -------------------------------------------------
+
+  damage(br, n, src, ball) {
+    if (!br.alive) return;
+    if (br.type === 'steel' && !(src === 'ball' && this.mania > 0)) {
+      br.hitT = 0;
+      this.emit('clink', { x: br.x, y: br.y });
+      return;
+    }
+    if (br.type === 'porcelain' && src === 'laser') return;
+    if (br.type === 'ice') {
+      if (ball) ball.chill = 1.1;
+      if (src === 'blast') n = 99;
+    }
+    br.hp -= n;
+    br.hitT = 0;
+    this.sinceBreak = 0;
+    this.comboT = COMBO_TIME;
+    if (br.hp > 0) {
+      this.addScore(10, br.x, br.y, false);
+      this.emit('hit', { x: br.x, y: br.y, brick: br, combo: this.combo });
+      return;
+    }
+    this.breakBrick(br, src);
+  }
+
+  breakBrick(br, src) {
+    br.alive = false;
+    br.hp = 0;
+    if (br.need && !br.minion) this.remaining--;
+    this.emit('break', { x: br.x, y: br.y, brick: br, combo: this.combo, src });
+    if (br.type === 'porcelain') {
+      if (this.protectLeft !== null && --this.protectLeft < 0) this.lose('Too much porcelain broken.');
+      return;
+    }
+    if (src === 'phase') return; // cleared by the boss, not by the player
+    this.stats.bricks++;
+    this.combo++;
+    this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
+    if (this.combo % COMBO_STEP === 0 && this.mult() <= MAX_MULT) {
+      this.emit('combo', { x: br.x, y: br.y, mult: this.mult(), combo: this.combo });
+    }
+    this.addHeat(2.4 + this.mult() * 0.3);
+    this.addScore(br.again ? br.pts / 2 : br.pts, br.x, br.y);
+
+    if (br.type === 'powder') this.queue.push({ t: 0.07, x: br.x, y: br.y, r: 82, n: 2 });
+    if (br.type === 'fuse') {
+      this.emit('fuse', { x: br.x, y: br.y });
+      for (const o of this.bricks) {
+        if (o.alive && o !== br && Math.abs(o.y - br.y) < 4) this.queue.push({ t: Math.abs(o.x - br.x) * 0.0011, brick: o, n: 2 });
+      }
+    }
+    if (br.type === 'hidden') {
+      this.stats.secrets++;
+      for (let i = 0; i < 6; i++) this.dropShard(br.x, br.y);
+      this.emit('secret', { x: br.x, y: br.y });
+    }
+    if (br.type === 'heart') for (let i = 0; i < 2; i++) this.dropShard(br.x, br.y);
+    if (this.mods.rich ? this.rng.chance(0.55) : this.stats.bricks % 11 === 0) this.dropShard(br.x, br.y);
+
+    this.sinceDrop++;
+    if (this.mods.noDrops) return;
+    const chance = 0.07 + this.sinceDrop * 0.012;
+    if (br.type === 'urn' || (this.sinceDrop > 3 && this.rng.chance(chance))) this.dropPower(br.x, br.y, br.type === 'urn');
+  }
+
+  dropPower(x, y, good = false) {
+    if (this.pickups.filter(p => p.kind).length >= 4) return;
+    const skip = good || this.boss ? ['shrink', 'rush'] : [];
+    if (this.lives === Infinity || this.lives >= 5) skip.push('life');
+    if (this.mods.twin) skip.push('shield', 'magnet', 'laser');
+    if (this.mods.gravity) skip.push('slow', 'rush');
+    this.sinceDrop = 0;
+    this.pickups.push({ kind: rollPowerup(this.rng, skip), x: clamp(x, 34, W - 34), y, vx: 0, vy: 165, t: 0 });
+  }
+
+  dropShard(x, y) {
+    if (this.pickups.length > 60) return;
+    this.pickups.push({ shard: true, x: clamp(x, 12, W - 12), y, vx: this.rng.range(-110, 110), vy: this.rng.range(-190, -40), t: this.rng.next() * 6 });
+  }
+
+  explode(x, y, r, n) {
+    this.emit('explode', { x, y, r });
+    for (const br of this.bricks) {
+      if (br.alive && !br.ghost && circleBox(x, y, r, br.x, br.y, br.w / 2, br.h / 2)) this.damage(br, n, 'blast');
+    }
+    for (const s of this.shots) if (Math.hypot(s.x - x, s.y - y) < r) s.dead = true;
+    if (this.boss && Math.hypot(this.boss.x - x, this.boss.y - y) < r + this.boss.reach) this.boss.hurt(1, x, y);
+  }
+
+  mult() {
+    return Math.min(MAX_MULT, 1 + Math.floor(this.combo / COMBO_STEP));
+  }
+
+  addScore(n, x, y, useMult = true) {
+    const pts = Math.round(n * (useMult ? this.mult() * (this.mania > 0 ? 2 : 1) : 1));
+    this.score += pts;
+    if (useMult) this.emit('score', { x, y, pts });
+  }
+
+  addHeat(n) {
+    if (this.mania > 0) return;
+    const before = this.heat;
+    this.heat = Math.min(100, this.heat + n);
+    if (before < 100 && this.heat >= 100) this.emit('ready', {});
+  }
+
+  // ---- Power-ups ----------------------------------------------------------
+
+  power(kind) {
+    this.stats.powerups++;
+    const def = POWERUPS[kind];
+    const opposite = OPPOSITE[kind];
+    if (opposite && this.fx[opposite]) {
+      delete this.fx[opposite];
+      return;
+    }
+    if (def.time) this.fx[kind] = def.time;
+    if (kind === 'laser') this.laserT = 0;
+    if (kind === 'shield') this.shield = Math.min(2, this.shield + 1);
+    if (kind === 'life') this.lives++;
+    if (kind === 'stoke') this.addHeat(35);
+    if (kind === 'split') {
+      for (const b of [...this.balls]) {
+        for (const a of [-0.38, 0.38]) {
+          if (this.balls.length >= MAX_BALLS) break;
+          const copy = this.addBall({ ...b, id: nextId++, stuck: false, caught: false, spin: 0 });
+          if (b.stuck) this.release(copy, a);
+          else this.turn(copy, a);
+          this.steepen(copy);
+        }
+      }
+    }
+  }
+
+  updatePower(dt) {
+    for (const k of Object.keys(this.fx)) {
+      this.fx[k] -= dt;
+      if (this.fx[k] <= 0) {
+        delete this.fx[k];
+        this.emit('expire', { kind: k });
+        if (k === 'grip') for (const b of this.balls) if (b.stuck && b.caught) this.release(b);
+      }
+    }
+    if (this.mania > 0) {
+      this.mania -= dt;
+      this.heat = Math.max(0, (this.mania / MANIA_TIME) * 100);
+      if (this.mania <= 0) {
+        this.mania = 0;
+        this.heat = 0;
+        this.emit('maniaEnd', {});
+      }
+    }
+    const p = this.paddle;
+    let w = p.baseW;
+    if (this.fx.wide) w *= 1.5;
+    if (this.fx.shrink) w *= 0.62;
+    p.w += clamp(w - p.w, -500 * dt, 500 * dt);
+    if (this.fx.laser && this.started) {
+      this.laserT -= dt;
+      if (this.laserT <= 0) {
+        this.laserT = 0.34;
+        for (const s of [-1, 1]) this.lasers.push({ x: p.x + s * (p.w / 2 - 10), y: PADDLE_Y - 14 });
+        this.emit('laser', { x: p.x, y: PADDLE_Y });
+      }
+    }
+  }
+
+  updateLasers(dt) {
+    for (const l of this.lasers) {
+      for (let i = 0; i < 3 && !l.dead; i++) {
+        l.y -= 300 * dt;
+        for (const br of this.bricks) {
+          if (br.alive && !br.ghost && Math.abs(br.x - l.x) < br.w / 2 && Math.abs(br.y - l.y) < br.h / 2) {
+            this.damage(br, 1, 'laser');
+            l.dead = true;
+            break;
+          }
+        }
+        if (!l.dead && this.boss?.contains(l.x, l.y)) {
+          this.boss.hurt(0.34, l.x, l.y);
+          l.dead = true;
+        }
+      }
+      if (l.y < -20) l.dead = true;
+    }
+    this.lasers = this.lasers.filter(l => !l.dead);
+  }
+
+  updatePickups(dt) {
+    const p = this.paddle;
+    for (const k of this.pickups) {
+      k.t += dt;
+      if (k.shard) {
+        k.vy = Math.min(300, k.vy + 330 * dt);
+        k.vx *= Math.exp(-0.8 * dt);
+      }
+      const reach = this.fx.magnet ? 420 : k.shard ? 110 : 0;
+      const dx = p.x - k.x;
+      if (reach && Math.hypot(dx, PADDLE_Y - k.y) < reach) k.x += clamp(dx, -340 * dt, 340 * dt);
+      k.x += k.vx * dt;
+      if (k.x < 10 || k.x > W - 10) k.vx *= -1;
+      k.x = clamp(k.x, 10, W - 10);
+      k.y += k.vy * dt;
+      const pad = k.shard ? 16 : 26;
+      if (Math.abs(k.x - p.x) < p.w / 2 + pad && Math.abs(k.y - PADDLE_Y) < PADDLE_H / 2 + 14) {
+        k.dead = true;
+        if (k.shard) {
+          this.stats.shards++;
+          this.addScore(25, k.x, k.y, false);
+          this.emit('shard', { x: k.x, y: k.y });
+        } else {
+          this.emit('power', { kind: k.kind, x: k.x, y: k.y });
+          this.power(k.kind);
+          this.addScore(100, k.x, k.y, false);
+        }
+      } else if (k.y > H + 30) k.dead = true;
+    }
+    this.pickups = this.pickups.filter(k => !k.dead);
+  }
+
+  // ---- Hazards ------------------------------------------------------------
+
+  shoot(x, y, vx, vy, kind = 'rock') {
+    if (this.shots.length < 40) this.shots.push({ x, y, vx, vy, kind, r: kind === 'rock' ? 13 : 9, a: 0 });
+  }
+
+  updateShots(dt) {
+    const p = this.paddle;
+    for (const s of this.shots) {
+      s.a += dt * 4;
+      if (s.kind === 'rock') s.vy = Math.min(360, s.vy + 260 * dt);
+      if (s.kind === 'bolt') s.vx += clamp(p.x - s.x, -90, 90) * 1.6 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (s.x < s.r || s.x > W - s.r) {
+        s.vx *= -1;
+        s.x = clamp(s.x, s.r, W - s.r);
+      }
+      for (const b of this.balls) {
+        if (!b.stuck && !s.dead && Math.hypot(b.x - s.x, b.y - s.y) < b.r + s.r) {
+          s.dead = true;
+          this.addHeat(3);
+          this.addScore(60, s.x, s.y);
+          this.emit('shotDown', { x: s.x, y: s.y, kind: s.kind });
+        }
+      }
+      if (!s.dead && circleBox(s.x, s.y, s.r, p.x, PADDLE_Y, p.w / 2, PADDLE_H / 2)) {
+        s.dead = true;
+        this.crack(s.x, s.kind);
+      }
+      if (s.y > H + 30) s.dead = true;
+    }
+    this.shots = this.shots.filter(s => !s.dead);
+
+    for (const m of this.beams) {
+      m.t += dt;
+      if (!m.fired && m.t >= m.warn) {
+        m.fired = true;
+        this.emit('beam', { x: m.x, w: m.w });
+      }
+      if (m.fired && Math.abs(p.x - m.x) < m.w / 2 + p.w / 2 - 6) this.crack(p.x, 'beam');
+    }
+    this.beams = this.beams.filter(m => m.t < m.warn + m.hold);
+
+    if (this.mods.rain && this.started) {
+      this.rainT -= dt;
+      if (this.rainT <= 0) {
+        this.rainT = this.mods.rain * this.rng.range(0.7, 1.3);
+        const x = this.rng.chance(0.4) ? p.x + this.rng.range(-60, 60) : this.rng.range(30, W - 30);
+        this.shoot(clamp(x, 30, W - 30), 20, 0, 90);
+      }
+    }
+  }
+
+  crack(x, kind) {
+    const p = this.paddle;
+    if (p.hurtT > 0) return;
+    p.hurtT = 1.1;
+    p.cracks++;
+    p.healT = 0;
+    if (kind === 'ice') p.chillT = 2.2;
+    this.emit('crack', { x, y: PADDLE_Y, cracks: p.cracks });
+    if (p.cracks >= 3) {
+      this.emit('shatter', { x: p.x, y: PADDLE_Y, w: p.w });
+      this.balls.length = 0;
+      this.loseLife('Your paddle shattered.');
+    }
+  }
+
+  // ---- World --------------------------------------------------------------
+
+  moveBrick(br, dt) {
+    if (br.orbit) {
+      const o = br.orbit;
+      if (o.boss) {
+        o.cx = this.boss.x;
+        o.cy = this.boss.y;
+      }
+      o.a += o.speed * dt;
+      const x = o.cx + Math.cos(o.a) * o.R;
+      const y = o.cy + Math.sin(o.a) * o.R;
+      br.vx = -Math.sin(o.a) * o.R * o.speed;
+      br.vy = Math.cos(o.a) * o.R * o.speed;
+      br.x = x;
+      br.y = y;
+      return;
+    }
+    br.y = br.y0 + this.scrollY;
+    if (br.type === 'slider') {
+      const next = br.x + br.vx * dt;
+      const half = br.w / 2;
+      let blocked = next < GRID_X + half - 1 || next > W - GRID_X - half + 1;
+      for (const o of this.bricks) {
+        if (blocked) break;
+        if (o !== br && o.alive && Math.abs(o.y - br.y) < CELL_H - 2 && Math.abs(o.x - next) < half + o.w / 2 - 1 && (o.x - br.x) * br.vx > 0) blocked = true;
+      }
+      if (blocked) br.vx = -br.vx;
+      else br.x = next;
+    }
+  }
+
+  updateBricks(dt) {
+    if (this.started && this.descend) this.scrollY += this.descend * dt;
+    if (this.cfg.endless && this.started) {
+      // Endless tightens on every front: descent, paddle width, then rubble.
+      this.descend = Math.min(60, 3 + this.time * 0.06);
+      this.paddle.baseW = PADDLE_W * Math.max(0.55, 1 - this.time * 0.0013);
+      if (this.stats.depth > 60) this.mods.rain = Math.max(0.6, 5 - this.stats.depth * 0.02);
+    }
+    let breach = false;
+    for (const br of this.bricks) {
+      br.hitT += dt;
+      br.bornT += dt;
+      this.moveBrick(br, dt);
+      if (!br.alive) continue;
+      br.t += dt;
+      if (br.type === 'phase') {
+        const ghost = br.t % 4.2 > 2.6;
+        if (ghost !== br.ghost) {
+          const blocked = !ghost && this.balls.some(b => circleBox(b.x, b.y, b.r + 2, br.x, br.y, br.w / 2, br.h / 2));
+          if (!blocked) br.ghost = ghost;
+        }
+      } else if (br.type === 'heart' && this.started && br.t > 6) {
+        br.t = 0;
+        this.refire(br);
+      }
+      if (br.need && !br.orbit && br.y + br.h / 2 > BREACH_Y) breach = true;
+    }
+    if (breach) this.breach();
+    if (this.bricks.length > 260) this.bricks = this.bricks.filter(b => b.alive || b.y < BREACH_Y);
+    if (this.cfg.endless) this.fillEndless();
+  }
+
+  refire(heart) {
+    const near = this.bricks.filter(b => !b.alive && b.need && !b.orbit && b.type !== 'heart' && b.type !== 'slider'
+      && Math.abs(b.x - heart.x) < CELL_W * 1.5 && Math.abs(b.y - heart.y) < CELL_H * 1.5
+      && !this.balls.some(o => circleBox(o.x, o.y, o.r + 4, b.x, b.y, b.w / 2, b.h / 2)));
+    if (!near.length) return;
+    const b = this.rng.pick(near);
+    Object.assign(b, { alive: true, hp: b.max, again: true, bornT: 0, hitT: 9, ghost: false });
+    this.remaining++;
+    this.emit('regrow', { x: b.x, y: b.y, fx: heart.x, fy: heart.y });
+  }
+
+  breach() {
+    for (const br of this.bricks) {
+      if (br.alive && !br.orbit && br.y > BREACH_Y - 230) {
+        br.alive = false;
+        if (br.need) this.remaining--;
+        this.emit('break', { x: br.x, y: br.y, brick: br, combo: 0, src: 'breach' });
+      }
+    }
+    this.emit('breach', {});
+    this.balls.length = 0;
+    this.loseLife('The wall crossed the line.');
+  }
+
+  updateEnts(dt) {
+    for (const e of this.ents) {
+      e.t += dt;
+      e.hitT += dt;
+      if (e.move) {
+        const a = (e.t / e.move.period + (e.move.phase ?? 0)) * TAU;
+        e.x = e.x0 + Math.sin(a) * e.move.ax;
+        e.y = e.y0 + Math.sin(a * 2) * (e.move.ay ?? 0);
+      }
+      if (e.k === 'rotor') e.a += e.speed * dt;
+    }
+    if (!this.started) return;
+    // Gold hoops appear now and then in open space.
+    if (this.hoop) {
+      this.hoop.t -= dt;
+      if (this.hoop.t <= 0) {
+        this.hoop = null;
+        this.hoopT = this.rng.range(16, 26);
+      }
+    } else if ((this.hoopT -= dt) <= 0) {
+      const x = this.rng.range(80, W - 80);
+      const y = this.rng.range(380, 720);
+      const clear = !this.bricks.some(b => b.alive && circleBox(x, y, 44, b.x, b.y, b.w / 2, b.h / 2))
+        && !this.ents.some(e => e.k !== 'wind' && Math.hypot(e.x - x, e.y - y) < 120);
+      if (clear) {
+        this.hoop = { x, y, r: 32, t: 9 };
+        this.emit('hoop', { x, y });
+      } else this.hoopT = 1;
+    }
+  }
+
+  updatePaddle(dt) {
+    const p = this.paddle;
+    const before = p.x;
+    p.hitT += dt;
+    p.hurtT = Math.max(0, p.hurtT - dt);
+    p.chillT = Math.max(0, p.chillT - dt);
+    if (p.cracks && (p.healT += dt) > 12) {
+      p.healT = 0;
+      p.cracks--;
+      this.emit('heal', { x: p.x, y: PADDLE_Y });
+    }
+    const slow = p.chillT > 0 ? 0.4 : 1;
+    this.keyV += clamp(this.keys * 980 - this.keyV, -7000 * dt, 7000 * dt);
+    if (this.keys || Math.abs(this.keyV) > 1) this.target = clamp((this.keys ? p.x : this.target) + this.keyV * dt * (this.mods.slippery ? 9 : 1), 0, W);
+    const half = p.w / 2;
+    const goal = clamp(this.target, half, W - half);
+    if (this.mods.slippery) {
+      p.glide = (p.glide ?? 0) + ((goal - p.x) * 95 - (p.glide ?? 0) * 9) * dt;
+      p.x += clamp(p.glide, -2600 * slow, 2600 * slow) * dt;
+    } else {
+      const max = 5200 * slow * slow * dt;
+      p.x += clamp((goal - p.x) * (1 - Math.exp(-60 * dt)), -max, max);
+    }
+    const x = clamp(p.x, half, W - half);
+    if (x !== p.x) p.glide = 0;
+    p.x = x;
+    p.vx += ((p.x - before) / dt - p.vx) * 0.2;
+  }
+
+  updateQueue(dt) {
+    const due = [];
+    this.queue = this.queue.filter(q => (q.t -= dt) > 0 || (due.push(q), false));
+    for (const q of due) {
+      if (q.brick) this.damage(q.brick, q.n, 'blast');
+      else {
+        this.stats.explosions++;
+        this.explode(q.x, q.y, q.r, q.n);
+      }
+    }
+  }
+
+  // ---- Flow ---------------------------------------------------------------
+
+  loseLife(reason) {
+    this.stats.livesLost++;
+    this.combo = 0;
+    this.fx = {};
+    this.lasers.length = 0;
+    this.shots.length = 0;
+    this.beams.length = 0;
+    this.pickups = this.pickups.filter(p => p.shard);
+    this.paddle.cracks = 0;
+    this.paddle.chillT = 0;
+    if (this.mania > 0) this.emit('maniaEnd', {});
+    this.mania = 0;
+    this.heat = this.heat >= 100 ? 60 : this.heat * 0.5;
+    this.lives--;
+    this.emit('lose', { x: this.paddle.x, y: PADDLE_Y, lives: this.lives });
+    if (this.cfg.lossCost && this.timeLeft !== null) this.timeLeft = Math.max(0, this.timeLeft - this.cfg.lossCost);
+    if (this.lives <= 0) this.lose(reason);
+    else this.serve();
+  }
+
+  lose(reason) {
+    if (this.state !== 'play') return;
+    this.state = 'lost';
+    this.failReason = reason;
+    this.emit('lost', {});
+  }
+
+  win() {
+    if (this.state !== 'play') return;
+    this.state = 'won';
+    this.mania = 0;
+    this.emit('won', {});
+  }
+
+  nextBoard() {
+    this.stats.boards++;
+    const next = this.cfg.nextBoard?.(++this.boardIndex, this);
+    if (!next) return false;
+    if (this.timeLeft !== null && this.cfg.boardTime) this.timeLeft += this.cfg.boardTime;
+    this.balls.length = 0;
+    this.shots.length = 0;
+    this.beams.length = 0;
+    this.lasers.length = 0;
+    this.loadBoard(next);
+    this.serve();
+    this.emit('board', { n: this.boardIndex + 1 });
+    return true;
+  }
+
+  // 0..1 for the HUD's progress bar.
+  progress() {
+    const o = this.objective;
+    if (this.boss) return 1 - Math.max(0, this.boss.hp) / this.boss.maxHp;
+    if (o.type === 'combo') return Math.min(1, this.stats.maxCombo / o.n);
+    if (o.type === 'shards') return Math.min(1, this.stats.shards / o.n);
+    if (o.type === 'survive') return Math.min(1, this.time / o.n);
+    if (o.type === 'mania') return Math.min(1, this.stats.manias / o.n);
+    if (this.cfg.endless) return (this.stats.depth % 25) / 25;
+    return this.total ? clamp(1 - this.remaining / this.total, 0, 1) : 0;
+  }
+
+  checkFlow(dt) {
+    if (this.state !== 'play') return;
+    const o = this.objective;
+    const met = { combo: () => this.stats.maxCombo >= o.n, shards: () => this.stats.shards >= o.n, survive: () => this.time >= o.n, mania: () => this.stats.manias >= o.n }[o.type];
+    if (met?.()) return this.win();
+    if (this.boss) {
+      if (this.boss.gone && !this.nextBoard()) this.win();
+    } else if (!this.cfg.endless && this.remaining <= 0) {
+      if (o.type !== 'clear') this.loadBoard(this.board); // keep feeding goal-based missions
+      else if (!this.nextBoard()) return this.win();
+    }
+    if (this.timeLeft !== null && this.started) {
+      this.timeLeft -= dt;
+      if (this.timeLeft <= 0) {
+        this.timeLeft = 0;
+        if (this.cfg.timeIsWin) this.win();
+        else this.lose('Time ran out.');
+      }
+    }
+    // Nobody should chase the last brick for ever: lightning thins it out.
+    if (o.type === 'clear' && !this.boss && !this.cfg.endless && this.sinceBreak > (this.remaining <= 6 ? 20 : 36)) {
+      const left = this.bricks.filter(b => b.alive && b.need);
+      if (left.length) {
+        const b = this.rng.pick(left);
+        this.emit('strike', { x: b.x, y: b.y });
+        this.damage(b, 1, 'strike');
+        this.sinceBreak = 14;
+      }
+    }
+  }
+
+  update(dt) {
+    this.clock += dt;
+    if (this.state !== 'play') {
+      this.endT += dt;
+      this.updatePaddle(dt);
+      this.updatePickups(dt);
+      return;
+    }
+    this.updatePaddle(dt);
+    this.updateEnts(dt);
+    this.updateBricks(dt);
+    const flying = this.balls.some(b => !b.stuck);
+    if (this.started) this.time += dt;
+    if (flying) {
+      this.sinceBreak += dt;
+      if (this.combo && (this.comboT -= dt) <= 0) this.combo = 0;
+    }
+    if (this.boss && this.state === 'play') this.boss.update(dt, this.started);
+    this.updateQueue(dt);
+    this.updatePower(dt);
+    this.holdBalls(dt);
+    for (const b of [...this.balls]) this.stepBall(b, dt);
+    this.updateLasers(dt);
+    this.updatePickups(dt);
+    this.updateShots(dt);
+    if (this.state === 'play') {
+      this.balls = this.balls.filter(b => !b.dead);
+      const done = this.boss ? this.boss.hp <= 0 : !this.cfg.endless && this.remaining <= 0;
+      if (!this.balls.length && !done) this.loseLife('No balls left.');
+    }
+    this.checkFlow(dt);
+  }
+}

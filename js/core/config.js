@@ -1,0 +1,19 @@
+// Shared constants. The playfield uses fixed logical units; the renderer scales it.
+export const W = 720;
+export const H = 960;
+export const COLS = 12;
+export const CELL_W = 56;
+export const CELL_H = 28;
+export const GRID_X = 24;
+export const GRID_Y = 84;
+export const PADDLE_Y = 884;
+export const PADDLE_W = 124;
+export const PADDLE_H = 18;
+export const BALL_R = 9;
+export const BREACH_Y = 800; // descending bricks below this line cost a life
+export const STEP = 1 / 120;
+export const MAX_BALLS = 24;
+export const COMBO_TIME = 3.6;
+export const COMBO_STEP = 6; // bricks per multiplier level
+export const MAX_MULT = 8;
+export const MANIA_TIME = 6;

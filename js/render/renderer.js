@@ -1,0 +1,653 @@
+// Draws a Sim and turns its events into particles, shake and floating text.
+import { W, H, PADDLE_Y, PADDLE_H, BREACH_Y } from '../core/config.js';
+import { POWERUPS } from '../data/powerups.js';
+import { PADDLES, TRAILS } from '../data/rewards.js';
+import { GLAZES } from '../data/bricks.js';
+import { THEMES, rgba, mix } from './theme.js';
+import { Sprites, shardTint, roundRect, makeCanvas } from './sprites.js';
+import { Particles } from './particles.js';
+import { drawBoss } from './bosses.js';
+
+const TAU = Math.PI * 2;
+const GAP = 3;
+
+export function drawBall(g, sprites, x, y, r, hot, trail) {
+  const a = trail.b === 'prism' ? '#ffd0e4' : trail.a;
+  const b = trail.b === 'prism' ? '#cc5288' : trail.b;
+  g.globalCompositeOperation = 'lighter';
+  const R = r * (hot ? 5.4 : 3.2);
+  g.drawImage(sprites.glow(hot ? '#ff7a2a' : b), x - R, y - R, R * 2, R * 2);
+  g.globalCompositeOperation = 'source-over';
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fillStyle = hot ? '#fff0b8' : a;
+  g.fill();
+  g.beginPath();
+  g.arc(x - r * 0.25, y - r * 0.28, r * 0.5, 0, TAU);
+  g.fillStyle = '#ffffff';
+  g.fill();
+}
+
+export function drawPaddle(g, x, y, w, h, skin, { cracks = 0, flip = false, squash = 0 } = {}) {
+  g.save();
+  g.translate(x, y + squash * 3 * (flip ? -1 : 1));
+  if (flip) g.scale(1, -1);
+  roundRect(g, -w / 2, -h / 2, w, h, h / 2);
+  g.fillStyle = mix(skin.b, '#14040a', 0.45);
+  g.fill();
+  const grad = g.createLinearGradient(0, -h / 2, 0, h / 2);
+  grad.addColorStop(0, skin.a);
+  grad.addColorStop(1, skin.b);
+  roundRect(g, -w / 2, -h / 2, w, h - 3, h / 2);
+  g.fillStyle = grad;
+  g.fill();
+  roundRect(g, -w / 2 + h * 0.5, -h / 2 + 2.5, w - h, 3.5, 2);
+  g.fillStyle = 'rgba(255,255,255,.65)';
+  g.fill();
+  g.fillStyle = mix(skin.b, '#14040a', 0.25);
+  for (const s of [-1, 1]) g.fillRect(s * (w / 2 - h * 0.95) - 2, -h / 2, 4, h - 3);
+  if (cracks) {
+    g.strokeStyle = '#2a0812';
+    g.lineWidth = 2;
+    for (let i = 0; i < cracks; i++) {
+      const c = i ? w * 0.22 : -w * 0.16;
+      g.beginPath();
+      g.moveTo(c, -h / 2);
+      g.lineTo(c + 6, -2);
+      g.lineTo(c - 3, 2);
+      g.lineTo(c + 5, h / 2);
+      g.moveTo(c + 6, -2);
+      g.lineTo(c + 15, 3);
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.g = canvas.getContext('2d');
+    this.sprites = new Sprites();
+    this.fx = new Particles();
+    this.scale = 1;
+    this.shakeOn = true;
+    this.calm = false;
+    this.reset(0);
+  }
+
+  reset(world) {
+    this.world = world;
+    this.fx.clear();
+    this.trails = new Map();
+    this.shake = 0;
+    this.lights = [];
+    this.flash = 0;
+    this.banner = null;
+    this.maniaGlow = 0;
+    this.t = 0;
+  }
+
+  setCosmetics(paddle, trail) {
+    this.skin = PADDLES.find(p => p.id === paddle) ?? PADDLES[0];
+    this.trail = TRAILS.find(p => p.id === trail) ?? TRAILS[0];
+  }
+
+  setOptions({ shake, calm }) {
+    this.shakeOn = shake;
+    this.calm = calm;
+    this.fx.budget = calm ? 0.35 : 1;
+  }
+
+  resize(cssW, cssH, dpr) {
+    this.canvas.width = Math.round(cssW * dpr);
+    this.canvas.height = Math.round(cssH * dpr);
+    this.scale = this.canvas.width / W;
+    this.sprites.setScale(this.scale);
+  }
+
+  kick(n) {
+    if (this.shakeOn) this.shake = Math.min(18, Math.max(this.shake, n));
+  }
+
+  say(text, color = '#fff1d9', size = 72) {
+    this.banner = { text, color, size, t: 0 };
+  }
+
+  light(x, y, r, life = 0.5) {
+    this.lights.push({ x, y, r, life, t: 0 });
+  }
+
+  // ---- Events -> effects ----
+  handle(e, sim) {
+    const { fx } = this;
+    switch (e.t) {
+      case 'break': {
+        const b = e.brick;
+        fx.shatter(b.x, b.y, b.w, b.h, shardTint(b), e.src === 'blast' ? 1.5 : 1);
+        if (sim.mania > 0) fx.sparks(b.x, b.y, '#ffd36b', 5, 380);
+        this.light(b.x, b.y, 90, 0.4);
+        this.kick(1.6);
+        break;
+      }
+      case 'hit': fx.sparks(e.x, e.y, '#fff1d9', 5, 200); break;
+      case 'clink': fx.sparks(e.x, e.y, '#dfe9ee', 4, 180); break;
+      case 'wall': fx.sparks(e.x, e.y, this.trail.a, 3, 130); break;
+      case 'paddle':
+        fx.sparks(e.x, e.y - 8, this.trail.a, 6, 200);
+        if (Math.abs(e.spin) > 0.35) fx.ring(e.x, e.y - 8, 34, this.trail.a, 0.3, 4);
+        break;
+      case 'score': if (e.pts >= 200) fx.text(e.x, e.y, String(e.pts), e.pts >= 1000 ? '#ffd36b' : '#fff1d9', Math.min(34, 15 + Math.log2(e.pts / 50) * 2.6)); break;
+      case 'combo': this.say(`×${e.mult}`, GLAZES[(e.mult - 1) % 6 === 2 ? 1 : (e.mult - 1) % 6], 84); break;
+      case 'explode':
+        fx.ring(e.x, e.y, e.r * 1.25, '#ffd36b', 0.42, 12);
+        fx.sparks(e.x, e.y, '#ff9a3a', 16, 480);
+        for (let i = fx.count(5); i--;) fx.add({ kind: 'smoke', x: e.x + (Math.random() - 0.5) * 50, y: e.y + (Math.random() - 0.5) * 40, vy: -40, s: 26, life: 0.6, color: '#c98b6a' });
+        this.light(e.x, e.y, e.r * 3.2, 0.7);
+        this.kick(7);
+        break;
+      case 'fuse': fx.sparks(e.x, e.y, '#ffc23d', 12, 420); break;
+      case 'power': {
+        const p = POWERUPS[e.kind];
+        fx.ring(e.x, e.y, 60, p.bad ? '#ff6a4a' : '#fff1d9', 0.4, 6);
+        fx.text(e.x, e.y - 34, p.name, p.bad ? '#ff8a6a' : '#fff1d9', 26, 1.1);
+        break;
+      }
+      case 'shard': fx.sparks(e.x, e.y, '#ffd36b', 4, 160); break;
+      case 'life': fx.text(e.x, e.y, 'Extra life', '#ffd36b', 34, 1.4); break;
+      case 'mania':
+        this.say('MANIA', '#ffd36b', 128);
+        this.flash = this.calm ? 0 : 0.5;
+        fx.ring(e.x, e.y, 520, '#ffb347', 0.7, 22);
+        this.kick(12);
+        break;
+      case 'shield': fx.ring(e.x, e.y, 120, '#7fe6d6', 0.5, 9); this.light(e.x, e.y, 200); break;
+      case 'bumper': fx.ring(e.x, e.y, 54, '#fff1d9', 0.3, 7); this.kick(2.5); break;
+      case 'portal':
+        fx.ring(e.x, e.y, 56, '#b9a8ff', 0.4, 8);
+        fx.ring(e.x2, e.y2, 56, '#b9a8ff', 0.4, 8);
+        break;
+      case 'hoopGet': fx.sparks(e.x, e.y, '#ffd36b', 26, 420); fx.text(e.x, e.y - 40, 'Gold hoop', '#ffd36b', 28, 1.2); break;
+      case 'secret': fx.sparks(e.x, e.y, '#ffd36b', 22, 380); fx.text(e.x, e.y, 'Secret', '#ffd36b', 28, 1.2); break;
+      case 'regrow': fx.ring(e.x, e.y, 40, '#ff6a3a', 0.5, 5); fx.sparks((e.x + e.fx) / 2, (e.y + e.fy) / 2, '#ff8a4a', 6, 140); break;
+      case 'strike':
+        this.bolt = { x: e.x, y: e.y, t: 0 };
+        fx.sparks(e.x, e.y, '#ffffff', 14, 420);
+        this.light(e.x, e.y, 320);
+        this.kick(5);
+        break;
+      case 'bossHit': fx.sparks(e.x, e.y, '#ffd36b', 12, 360); this.kick(4); break;
+      case 'bossPhase': this.kick(12); fx.ring(e.x, e.y, 300, '#fff1d9', 0.6, 14); break;
+      case 'bossDown':
+        this.kick(18);
+        for (let i = 0; i < 6; i++) fx.shatter(e.x + (Math.random() - 0.5) * 140, e.y + (Math.random() - 0.5) * 80, 70, 50, ['#c4683f', '#f2a71b', '#7a1c18', '#f3dcb8'], 2);
+        fx.ring(e.x, e.y, 460, '#ffd36b', 0.9, 24);
+        this.light(e.x, e.y, 700, 1.6);
+        break;
+      case 'shotDown': fx.shatter(e.x, e.y, 20, 20, e.kind === 'rock' ? ['#a88b78', '#6d4a3c'] : ['#d8fbff', '#ff9fb0'], 0.8); break;
+      case 'crack': fx.shatter(e.x, e.y, 40, 14, [this.skin.a, this.skin.b], 0.9); this.kick(9); break;
+      case 'shatter': fx.shatter(e.x, e.y, e.w, 18, [this.skin.a, this.skin.b], 1.6); fx.shatter(e.x, e.y, e.w, 18, [this.skin.a, this.skin.b], 1.2); break;
+      case 'beam': this.kick(8); this.light(e.x, H / 2, 420, 0.5); break;
+      case 'lose': this.kick(11); break;
+      case 'breach': this.kick(16); this.say('Breached', '#ff8a6a', 72); break;
+      case 'board': this.say(sim.boss ? sim.boss.def.name : `Wall ${e.n}`, '#fff1d9', 60); break;
+      default:
+    }
+  }
+
+  update(dt) {
+    this.t += dt;
+    this.fx.update(dt);
+    this.shake *= Math.exp(-9 * dt);
+    if (this.shake < 0.2) this.shake = 0;
+    this.flash = Math.max(0, this.flash - dt * 1.4);
+    if (this.banner && (this.banner.t += dt) > 1) this.banner = null;
+    if (this.bolt && (this.bolt.t += dt) > 0.3) this.bolt = null;
+    this.lights = this.lights.filter(l => (l.t += dt) < l.life);
+  }
+
+  // `lead` is simulated time not yet stepped; balls are drawn that far ahead.
+  draw(sim, lead) {
+    const { g } = this;
+    const s = this.scale;
+    this.maniaGlow += ((sim.mania > 0 ? 1 : 0) - this.maniaGlow) * 0.1;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const ox = this.shake ? (Math.random() - 0.5) * this.shake : 0;
+    const oy = this.shake ? (Math.random() - 0.5) * this.shake : 0;
+    g.setTransform(s, 0, 0, s, ox * s, oy * s);
+
+    if (this.maniaGlow > 0.01) {
+      const grad = g.createLinearGradient(0, H, 0, 0);
+      grad.addColorStop(0, rgba('#ff6a1f', 0.42 * this.maniaGlow));
+      grad.addColorStop(1, rgba('#c01f3a', 0.16 * this.maniaGlow));
+      g.fillStyle = grad;
+      g.fillRect(-20, -20, W + 40, H + 40);
+    }
+    this.drawZones(sim);
+    this.drawBricks(sim);
+    this.drawEnts(sim);
+    if (sim.boss) {
+      drawBoss(g, sim.boss);
+    }
+    if (sim.descend || sim.cfg.endless) this.drawLine();
+    this.drawTrails(sim, lead);
+    if (sim.mods.dark || sim.boss?.def.dark) this.drawDark(sim, sim.boss ? 0.62 : 0.93);
+    this.drawPickups(sim);
+    this.drawHazards(sim);
+    this.drawDecks(sim);
+    for (const b of sim.balls) {
+      const k = b.stuck ? 0 : lead;
+      const x = b.x + b.vx * k;
+      const y = b.y + b.vy * k;
+      drawBall(g, this.sprites, x, y, b.r, sim.mania > 0 || !!sim.fx.blast, this.trail);
+      if (b.chill > 0) {
+        g.beginPath();
+        g.arc(x, y, b.r + 4, 0, TAU);
+        g.strokeStyle = rgba('#bff6ff', Math.min(1, b.chill));
+        g.lineWidth = 2.5;
+        g.stroke();
+      }
+      if (sim.mods.wrap && (x < 20 || x > W - 20)) drawBall(g, this.sprites, x < 20 ? x + W : x - W, y, b.r, sim.mania > 0, this.trail);
+    }
+    this.drawAim(sim);
+    this.fx.draw(g, false);
+    this.fx.draw(g, true);
+    if (this.bolt) this.drawBolt();
+    if (this.flash > 0) {
+      g.fillStyle = `rgba(255,236,190,${this.flash * 0.6})`;
+      g.fillRect(-20, -20, W + 40, H + 40);
+    }
+    if (this.banner) this.drawBanner();
+  }
+
+  drawBricks(sim) {
+    const { g, sprites } = this;
+    for (const b of sim.bricks) {
+      if (!b.alive || b.type === 'hidden') continue;
+      const w = b.w - GAP;
+      const h = b.h - GAP;
+      const born = Math.min(1, b.bornT * 5);
+      const img = sprites.brick(b.type, b.color, Math.ceil(b.hp), b.max, w, h);
+      const k = (0.6 + 0.4 * born) * (b.hitT < 0.1 ? 1 - (0.1 - b.hitT) * 1.1 : 1);
+      g.globalAlpha = b.ghost ? 0.16 : born;
+      if (b.type === 'phase' && !b.ghost) g.globalAlpha = 0.72 + 0.28 * Math.sin(b.t * 5);
+      if (b.type === 'heart') {
+        const p = 26 + 9 * Math.sin(this.t * 5) + Math.min(16, b.t * 3);
+        g.globalCompositeOperation = 'lighter';
+        g.drawImage(sprites.glow('#ff5a2a'), b.x - p * 1.6, b.y - p, p * 3.2, p * 2);
+        g.globalCompositeOperation = 'source-over';
+      }
+      g.drawImage(img, b.x - (w * k) / 2, b.y - (h * k) / 2, w * k, h * k);
+      if (b.hitT < 0.09) {
+        g.globalAlpha = 0.6 * (1 - b.hitT / 0.09);
+        roundRect(g, b.x - (w * k) / 2, b.y - (h * k) / 2, w * k, h * k, 6);
+        g.fillStyle = '#fff';
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+  }
+
+  drawZones(sim) {
+    const { g } = this;
+    const streaks = (y0, y1, ax) => {
+      g.strokeStyle = 'rgba(230,255,251,.3)';
+      g.lineWidth = 2.5;
+      g.lineCap = 'round';
+      const dir = Math.sign(ax);
+      for (let i = 0; i < 16; i++) {
+        const y = y0 + ((i * 61) % 100) / 100 * (y1 - y0);
+        const x = ((i * 137 + this.t * (190 + (i % 5) * 50)) % (W + 160)) - 80;
+        const px = dir > 0 ? x : W - x;
+        g.beginPath();
+        g.moveTo(px, y);
+        g.quadraticCurveTo(px + dir * 30, y - 6, px + dir * (44 + (i % 4) * 14), y);
+        g.stroke();
+      }
+    };
+    for (const e of sim.ents) {
+      if (e.k === 'wind') streaks(e.y0, e.y1, e.ax);
+      else if (e.k === 'well') {
+        const c = THEMES[this.world].light;
+        for (let i = 0; i < 4; i++) {
+          const f = 1 - ((this.t * 0.35 + i / 4) % 1);
+          g.beginPath();
+          g.ellipse(e.x, e.y, e.R * f, e.R * f, 0, 0, TAU);
+          g.strokeStyle = rgba(c, 0.3 * Math.sin(f * Math.PI));
+          g.lineWidth = 3;
+          g.stroke();
+        }
+        g.drawImage(this.sprites.glow(c), e.x - 60, e.y - 60, 120, 120);
+        g.beginPath();
+        g.arc(e.x, e.y, 17, 0, TAU);
+        g.fillStyle = '#12030a';
+        g.fill();
+      }
+    }
+    if (sim.boss?.gust) streaks(330, 860, sim.boss.gust);
+  }
+
+  drawEnts(sim) {
+    const { g } = this;
+    for (const e of sim.ents) {
+      if (e.k === 'rotor') {
+        g.save();
+        g.translate(e.x, e.y);
+        g.rotate(e.a);
+        roundRect(g, -e.len / 2, -7, e.len, 14, 7);
+        g.fillStyle = '#56666f';
+        g.fill();
+        roundRect(g, -e.len / 2, -7, e.len, 10, 6);
+        g.fillStyle = e.hitT < 0.1 ? '#ffffff' : '#b9c7ce';
+        g.fill();
+        for (const s of [-1, 1]) {
+          g.beginPath();
+          g.arc(s * (e.len / 2 - 9), -1, 4, 0, TAU);
+          g.fillStyle = '#e5482d';
+          g.fill();
+        }
+        g.restore();
+        g.beginPath();
+        g.arc(e.x, e.y, 13, 0, TAU);
+        g.fillStyle = '#39464e';
+        g.fill();
+        g.beginPath();
+        g.arc(e.x, e.y, 6, 0, TAU);
+        g.fillStyle = '#f2a71b';
+        g.fill();
+      } else if (e.k === 'bumper') {
+        const r = e.r * (e.hitT < 0.15 ? 1.18 : 1);
+        g.beginPath();
+        g.arc(e.x, e.y + 4, r, 0, TAU);
+        g.fillStyle = '#5a1420';
+        g.fill();
+        g.beginPath();
+        g.arc(e.x, e.y, r, 0, TAU);
+        g.fillStyle = '#e5482d';
+        g.fill();
+        g.beginPath();
+        g.arc(e.x, e.y, r * 0.68, 0, TAU);
+        g.fillStyle = '#fff1d9';
+        g.fill();
+        g.beginPath();
+        g.arc(e.x, e.y, r * 0.38, 0, TAU);
+        g.fillStyle = e.hitT < 0.15 ? '#ffd36b' : '#e5482d';
+        g.fill();
+      } else if (e.k === 'portal') {
+        for (const [x, y, dir] of [[e.x, e.y, 1], [e.x2, e.y2, -1]]) {
+          g.drawImage(this.sprites.glow('#8d7be0'), x - 52, y - 52, 104, 104);
+          g.beginPath();
+          g.arc(x, y, e.r - 3, 0, TAU);
+          g.fillStyle = '#1a1140';
+          g.fill();
+          g.lineWidth = 5;
+          g.strokeStyle = '#b9a8ff';
+          for (let i = 0; i < 3; i++) {
+            const a = this.t * 3 * dir + (i / 3) * TAU;
+            g.beginPath();
+            g.arc(x, y, e.r - 3, a, a + 1.4);
+            g.stroke();
+          }
+        }
+      }
+    }
+    const h = sim.hoop;
+    if (h) {
+      const fade = Math.min(1, h.t);
+      g.globalAlpha = fade * (h.t < 2.5 ? 0.55 + 0.45 * Math.sin(h.t * 14) : 1);
+      g.drawImage(this.sprites.glow('#f2a71b'), h.x - 64, h.y - 64, 128, 128);
+      g.lineWidth = 8;
+      g.strokeStyle = '#d38a0e';
+      g.beginPath();
+      g.ellipse(h.x, h.y, h.r * (0.72 + 0.28 * Math.abs(Math.cos(this.t * 1.6))), h.r, 0, 0, TAU);
+      g.stroke();
+      g.lineWidth = 3;
+      g.strokeStyle = '#fff0a8';
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+
+  drawLine() {
+    const { g } = this;
+    g.strokeStyle = `rgba(255,120,80,${0.4 + 0.2 * Math.sin(this.t * 3)})`;
+    g.lineWidth = 3;
+    g.setLineDash([14, 12]);
+    g.beginPath();
+    g.moveTo(0, BREACH_Y);
+    g.lineTo(W, BREACH_Y);
+    g.stroke();
+    g.setLineDash([]);
+  }
+
+  drawTrails(sim, lead) {
+    const { g } = this;
+    const seen = new Set();
+    const n = sim.balls.length > 8 ? 7 : 15;
+    const hot = sim.mania > 0;
+    for (const b of sim.balls) {
+      seen.add(b.id);
+      let t = this.trails.get(b.id);
+      if (!t) this.trails.set(b.id, (t = []));
+      const x = b.x + (b.stuck ? 0 : b.vx * lead);
+      const y = b.y + (b.stuck ? 0 : b.vy * lead);
+      const last = t[t.length - 1];
+      if (b.stuck || (last && Math.hypot(last.x - x, last.y - y) > 120)) t.length = 0;
+      t.push({ x, y });
+      while (t.length > n) t.shift();
+      for (let i = 1; i < t.length; i++) {
+        const f = i / t.length;
+        const color = this.trail.b === 'prism' ? GLAZES[(i + Math.floor(this.t * 12)) % 6] : mix(this.trail.b, this.trail.a, f);
+        g.strokeStyle = rgba(hot ? mix('#ef3a1a', '#ffe08a', f) : color, f * 0.65);
+        g.lineWidth = b.r * 1.7 * f;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(t[i - 1].x, t[i - 1].y);
+        g.lineTo(t[i].x, t[i].y);
+        g.stroke();
+      }
+    }
+    for (const id of this.trails.keys()) if (!seen.has(id)) this.trails.delete(id);
+  }
+
+  // Darkness is a low-resolution mask with holes punched where light falls.
+  drawDark(sim, depth) {
+    const k = 0.25;
+    this.mask ??= makeCanvas(W * k, H * k);
+    const m = this.mask.getContext('2d');
+    m.setTransform(k, 0, 0, k, 0, 0);
+    m.globalCompositeOperation = 'copy';
+    m.fillStyle = `rgba(5,8,22,${depth})`;
+    m.fillRect(0, 0, W, H);
+    m.globalCompositeOperation = 'destination-out';
+    const glow = this.sprites.glow('#ffffff');
+    const hole = (x, y, r) => {
+      m.drawImage(glow, x - r, y - r, r * 2, r * 2);
+      m.drawImage(glow, x - r, y - r, r * 2, r * 2);
+    };
+    for (const b of sim.balls) hole(b.x, b.y, sim.mania > 0 ? 340 : 230);
+    hole(sim.paddle.x, PADDLE_Y, 200);
+    for (const l of this.lights) hole(l.x, l.y, l.r * (1 - l.t / l.life));
+    for (const l of sim.lasers) hole(l.x, l.y, 80);
+    for (const b of sim.bricks) if (b.alive && (b.type === 'powder' || b.type === 'heart' || (b.type === 'phase' && !b.ghost))) hole(b.x, b.y, 52);
+    if (sim.boss) hole(sim.boss.x, sim.boss.y, sim.boss.open ? 330 : 180);
+    this.g.drawImage(this.mask, -10, -10, W + 20, H + 20);
+  }
+
+  drawPickups(sim) {
+    const { g, sprites } = this;
+    for (const p of sim.pickups) {
+      if (p.shard) {
+        const c = Math.cos(p.t * 6);
+        g.drawImage(sprites.glow('#f2a71b'), p.x - 16, p.y - 16, 32, 32);
+        g.beginPath();
+        g.moveTo(p.x, p.y - 9);
+        g.lineTo(p.x + 6 * c, p.y);
+        g.lineTo(p.x, p.y + 9);
+        g.lineTo(p.x - 6 * c, p.y);
+        g.fillStyle = c > 0 ? '#ffe08a' : '#e09a1f';
+        g.fill();
+      } else {
+        const def = POWERUPS[p.kind];
+        g.save();
+        g.translate(p.x, p.y);
+        g.rotate(Math.sin(p.t * 3) * 0.12);
+        g.drawImage(sprites.capsule(p.kind, def), -26, -15, 52, 30);
+        g.restore();
+      }
+    }
+  }
+
+  drawHazards(sim) {
+    const { g, sprites } = this;
+    for (const s of sim.shots) {
+      g.save();
+      g.translate(s.x, s.y);
+      if (s.kind === 'rock') {
+        g.rotate(s.a);
+        g.beginPath();
+        for (let i = 0; i < 7; i++) g.lineTo(Math.cos((i / 7) * TAU) * s.r * (i % 2 ? 1.15 : 0.9), Math.sin((i / 7) * TAU) * s.r * (i % 3 ? 1.1 : 0.85));
+        g.closePath();
+        g.fillStyle = '#c4683f';
+        g.fill();
+        g.lineWidth = 3;
+        g.strokeStyle = '#ffd0a8';
+        g.stroke();
+      } else if (s.kind === 'ice') {
+        g.rotate(Math.atan2(s.vy, s.vx));
+        g.beginPath();
+        g.moveTo(18, 0);
+        g.lineTo(-10, 7);
+        g.lineTo(-14, 0);
+        g.lineTo(-10, -7);
+        g.closePath();
+        g.fillStyle = '#eaffff';
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = '#3aa9c0';
+        g.stroke();
+      } else {
+        g.drawImage(sprites.glow('#ff5a7a'), -26, -26, 52, 52);
+        g.beginPath();
+        g.arc(0, 0, 8, 0, TAU);
+        g.fillStyle = '#ffe3ea';
+        g.fill();
+      }
+      g.restore();
+    }
+    for (const m of sim.beams) {
+      const x = m.x - m.w / 2;
+      if (!m.fired) {
+        const f = m.t / m.warn;
+        g.fillStyle = `rgba(255,217,138,${0.1 + 0.16 * f})`;
+        g.fillRect(x, 0, m.w, H);
+        g.fillStyle = 'rgba(255,217,138,.8)';
+        g.fillRect(m.x - (m.w / 2) * (1 - f) - 1.5, 0, 3, H);
+        g.fillRect(m.x + (m.w / 2) * (1 - f) - 1.5, 0, 3, H);
+      } else {
+        const f = 1 - (m.t - m.warn) / m.hold;
+        g.fillStyle = `rgba(255,217,138,${0.75 * f})`;
+        g.fillRect(x, 0, m.w, H);
+        g.fillStyle = `rgba(255,255,255,${f})`;
+        g.fillRect(m.x - m.w * 0.25 * f, 0, m.w * 0.5 * f, H);
+      }
+    }
+    g.fillStyle = '#ffb08a';
+    for (const l of sim.lasers) {
+      g.drawImage(sprites.glow('#ff5a2a'), l.x - 14, l.y - 20, 28, 44);
+      g.fillRect(l.x - 2, l.y - 12, 4, 22);
+    }
+  }
+
+  drawDecks(sim) {
+    const { g } = this;
+    const p = sim.paddle;
+    if (sim.shield) {
+      for (let i = 0; i < sim.shield; i++) {
+        g.fillStyle = `rgba(127,230,214,${0.65 + 0.2 * Math.sin(this.t * 4 + i)})`;
+        roundRect(g, 6, H - 20 + i * 9, W - 12, 5, 2.5);
+        g.fill();
+      }
+    }
+    if (p.hurtT > 0 && Math.floor(p.hurtT * 14) % 2 && sim.state === 'play') return;
+    if (sim.state === 'lost' && sim.stats.livesLost && sim.lives <= 0) return;
+    for (const d of sim.decks) {
+      const ready = sim.heat >= 100 || sim.mania > 0;
+      if (ready) {
+        const w = p.w * 1.5;
+        g.globalAlpha = 0.6 + 0.3 * Math.sin(this.t * 7);
+        g.drawImage(this.sprites.glow('#ff7a2a'), p.x - w / 2, d.y - 42, w, 84);
+        g.globalAlpha = 1;
+      }
+      const skin = p.chillT > 0 ? { a: '#eaffff', b: '#5fb9d0' } : this.skin;
+      drawPaddle(g, p.x, d.y, p.w, PADDLE_H, skin, { cracks: p.cracks, flip: d.dir > 0, squash: Math.max(0, 1 - p.hitT * 9) });
+      if (sim.fx.laser) {
+        g.fillStyle = '#e5482d';
+        for (const s of [-1, 1]) {
+          roundRect(g, p.x + s * (p.w / 2 - 10) - 5, d.y - 19, 10, 16, 3);
+          g.fill();
+        }
+      }
+      if (sim.fx.grip) {
+        g.strokeStyle = 'rgba(127,230,214,.9)';
+        g.lineWidth = 3;
+        g.setLineDash([5, 6]);
+        g.beginPath();
+        g.moveTo(p.x - p.w / 2 + 12, d.y + d.dir * 13);
+        g.lineTo(p.x + p.w / 2 - 12, d.y + d.dir * 13);
+        g.stroke();
+        g.setLineDash([]);
+      }
+    }
+  }
+
+  // Dotted guide while a single ball is held.
+  drawAim(sim) {
+    const held = sim.balls.filter(b => b.stuck);
+    if (!held.length || held.length > 3 || sim.state !== 'play') return;
+    const { g } = this;
+    for (const b of held) {
+      const a = Math.max(-1.1, Math.min(1.1, (b.offset / (sim.paddle.w / 2)) * 1.05));
+      const dir = sim.decks[b.deck].dir;
+      for (let i = 1; i < 8; i++) {
+        const d = i * 22 + ((this.t * 40) % 22);
+        g.beginPath();
+        g.arc(b.x + Math.sin(a) * d, b.y + Math.cos(a) * d * dir, 3.4 - i * 0.3, 0, TAU);
+        g.fillStyle = `rgba(255,241,217,${0.8 - i * 0.09})`;
+        g.fill();
+      }
+    }
+  }
+
+  drawBolt() {
+    const { g, bolt } = this;
+    g.strokeStyle = `rgba(255,255,255,${1 - bolt.t / 0.3})`;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(bolt.x + 30, 0);
+    for (let i = 1; i < 6; i++) g.lineTo(bolt.x + (i % 2 ? -16 : 16) * (1 - i / 6), (bolt.y * i) / 6);
+    g.lineTo(bolt.x, bolt.y);
+    g.stroke();
+  }
+
+  drawBanner() {
+    const { g, banner: b } = this;
+    const inn = Math.min(1, b.t / 0.14);
+    const out = b.t > 0.7 ? (b.t - 0.7) / 0.3 : 0;
+    g.save();
+    g.translate(W / 2, 640);
+    g.scale(1.5 - inn * 0.5 + out * 0.15, 1.5 - inn * 0.5 + out * 0.15);
+    g.globalAlpha = Math.min(inn, 1 - out);
+    g.font = `400 ${b.size}px "Bowlby One", sans-serif`;
+    const fit = Math.min(1, (W - 60) / g.measureText(b.text).width);
+    g.scale(fit, fit);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(28,6,12,.85)';
+    g.fillText(b.text, 0, b.size * 0.07);
+    g.fillStyle = b.color;
+    g.fillText(b.text, 0, 0);
+    g.restore();
+  }
+}
