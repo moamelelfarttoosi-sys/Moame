@@ -4,7 +4,7 @@ import { mix, lighten, darken, rgba } from './theme.js';
 
 const BASE = {
   stone: '#a88b78', iron: '#8a5a45', steel: '#9fb0ba', powder: '#4a1a22', fuse: '#8a3427', ice: '#a9e4ea',
-  slider: '#3c70d6', magnet: '#8c2f6b', repel: '#1c8f86', phase: '#8d7be0', heart: '#3a1216', urn: '#c76a3a', porcelain: '#fbf7f0', hidden: '#f2a71b',
+  slider: '#3c70d6', magnet: '#8c2f6b', repel: '#1c8f86', phase: '#8d7be0', heart: '#3a1216', urn: '#c76a3a', porcelain: '#fbf7f0', energy: '#2b1c6e', chest: '#8a5a22', hidden: '#f2a71b',
 };
 export const brickColor = b => (b.type === 'clay' ? GLAZES[b.color] : BASE[b.type]);
 
@@ -202,6 +202,26 @@ const GLYPH = {
       dot(g, w * x, h * 0.44, h * 0.06, '#f2a71b');
     }
   },
+  energy(g, w, h) {
+    g.strokeStyle = 'rgba(61,240,216,.55)';
+    g.lineWidth = h * 0.07;
+    roundRect(g, w * 0.07, h * 0.13, w * 0.86, h * 0.58, h * 0.12);
+    g.stroke();
+    g.beginPath();
+    for (const [x, y] of [[0.56, 0.06], [0.36, 0.48], [0.49, 0.48], [0.43, 0.8], [0.64, 0.34], [0.51, 0.34]]) g.lineTo(w * x, h * y);
+    g.closePath();
+    g.fillStyle = '#ffe14a';
+    g.fill();
+  },
+  chest(g, w, h) {
+    g.fillStyle = '#5a3510';
+    g.fillRect(0, h * 0.34, w, h * 0.07);
+    g.fillStyle = '#e8b93c';
+    for (const x of [0.1, 0.8]) g.fillRect(w * x, 0, w * 0.1, h * 0.84);
+    roundRect(g, w * 0.42, h * 0.22, w * 0.16, h * 0.34, h * 0.06);
+    g.fill();
+    dot(g, w * 0.5, h * 0.36, h * 0.06, '#3a1f06');
+  },
   ice(g, w, h) {
     g.strokeStyle = 'rgba(255,255,255,.9)';
     g.lineWidth = h * 0.06;
@@ -310,11 +330,15 @@ export function drawIcon(g, kind, s, color) {
     grip() { ring(0, -2, 5); line(-10, 1, -10, 8, 10, 8, 10, 1); },
     blast() { ball(0, 0, 4); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; line(Math.cos(a) * 6.5, Math.sin(a) * 6.5, Math.cos(a) * 9.5, Math.sin(a) * 9.5); } },
     giant() { ball(0, 0, 9); },
+    clock() { ring(0, 0, 9); line(0, -4, 0, 4); line(-4, 0, 4, 0); },
     slow() { ring(0, 0, 9); line(0, -5, 0, 0, 4, 2); },
     rush() { line(-9, -7, -2, 0, -9, 7); line(1, -7, 8, 0, 1, 7); },
     shield() { line(-12, 6, 12, 6); ring(0, 4, 8, Math.PI, 0); },
     magnet() { ring(0, 0, 7, 0, Math.PI); line(-7, 0, -7, -7); line(7, 0, 7, -7); },
     stoke() { g.beginPath(); g.moveTo(0, -10); g.bezierCurveTo(9, -1, 8, 9, 0, 9); g.bezierCurveTo(-8, 9, -8, 1, -3, -3); g.bezierCurveTo(-2, 0, 1, -4, 0, -10); g.fill(); },
+    relic() { g.beginPath(); g.moveTo(-6, -9); g.lineTo(6, -9); g.lineTo(5, -6); g.bezierCurveTo(13, 0, 6, 8, 3, 9); g.lineTo(-3, 9); g.bezierCurveTo(-6, 8, -13, 0, -5, -6); g.closePath(); g.fill(); g.strokeStyle = 'rgba(60,20,6,.75)'; g.lineWidth = 1.6; line(-7, -1, -3, 2, 0, -1, 3, 2, 7, -1); ring(-9.5, -2, 3, 1.8, 4.4); ring(9.5, -2, 3, -1.3, 1.3); },
+    urn() { g.beginPath(); g.moveTo(-5, -10); g.lineTo(5, -10); g.lineTo(4, -7); g.bezierCurveTo(12, -1, 6, 8, 4, 10); g.lineTo(-4, 10); g.bezierCurveTo(-6, 8, -12, -1, -4, -7); g.closePath(); g.fill(); },
+    phase() { g.beginPath(); g.moveTo(-8, 9); g.lineTo(-8, -2); g.arc(0, -2, 8, Math.PI, 0); g.lineTo(8, 9); g.lineTo(4, 5); g.lineTo(0, 9); g.lineTo(-4, 5); g.closePath(); g.fill(); g.fillStyle = 'rgba(20,4,10,.8)'; ball(-3, -2, 1.8); ball(3, -2, 1.8); },
     life() { g.beginPath(); g.moveTo(0, 9); g.bezierCurveTo(-18, -3, -8, -14, 0, -5); g.bezierCurveTo(8, -14, 18, -3, 0, 9); g.fill(); },
   })[kind]?.();
   g.restore();

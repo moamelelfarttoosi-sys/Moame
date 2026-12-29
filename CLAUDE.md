@@ -11,19 +11,22 @@ Guidance for AI assistants (Claude Code and others) working in this repository.
 ## 2. Repository structure
 
 ```
-index.html          page shell: canvases, HUD, screen container
-css/style.css       all styles
+index.html          page shell: canvases, HUD, header, screen container, dialog
+css/                style.css imports tokens, base, components, screens, play
+docs/DESIGN.md      navigation, visual system, reward systems, what is not included
 fonts/              Bowlby One and Outfit (OFL), served locally
-js/main.js          App: loop, navigation, layout, current run
+js/main.js          App: loop, navigation, dialogs, claims, layout, current run
 js/core/            constants, collision primitives, seeded RNG, save data
-js/data/            content: levels, pars, modes, bricks, power-ups, rewards, generators
+js/data/            content: levels, pars, modes, bricks, power-ups, daily tasks, weekly contests, events, items, achievements
 js/game/sim.js      the simulation (no DOM, audio or clock access)
 js/game/boss.js     boss definitions and attacks
 js/game/session.js  mode spec -> Sim config; finished Sim -> result
+js/game/bot.js      automatic player: weekly rivals and tests
+js/meta/            dates, levels, progress rules and claims, duel codes, weekly rivals
 js/render/          renderer, sprites, particles, bosses, backdrops, title wall
 js/audio/audio.js   synthesised effects and the music sequencer
-js/ui/              menu screens, HUD, input
-tests/              node tests, the bot player, browser tests
+js/ui/              kit (components), art, hub and screens (pages, dialogs), HUD, input, preview, share picture
+tests/              node tests, helpers, browser tests
 tools/              dev server, single-file build, par measurement
 ```
 
@@ -47,11 +50,15 @@ There is no linter, formatter or type-checker.
 
 - **Keep `Sim` pure.** It runs at a fixed 120 Hz step, takes input through `setTarget`, `setKeys` and `action`, and reports through `events`. Effects and sounds belong in `Renderer.handle` and `AudioEngine.sound`, keyed by event name.
 - **A restart is a new `Sim`.** Never reset one in place.
+- **Reward rules live in `js/meta/progress.js`.** Screens are functions that return HTML and never change data. Buttons describe what they do in `data-go`, `data-play`, `data-claim`, `data-act`, `data-flip` or `data-set`, and `js/main.js` acts on it.
+- Days are local `YYYY-MM-DD` strings; use `js/meta/dates.js` for arithmetic.
+- Colours, sizes and durations come from `css/tokens.css`.
+- Never show invented players or rankings: bots are labelled as bots.
 - Use `sim.rng`, not `Math.random`, for anything that affects play.
 - The playfield is always 720 × 960 logical units; only the renderer knows about pixels.
 - Level rows are 12 characters, or 6 that are mirrored. Codes are in `js/data/bricks.js`.
 - After changing levels, scoring or physics, run `npm test` (the bot must still clear everything) and re-measure pars.
-- Save data is merged over `defaults()` in `js/core/save.js`. Add new fields there and keep existing keys, so old saves still load.
+- Save data is merged over `defaults()` in `js/core/save.js`. Add new fields there and keep existing keys, so old saves still load. If a field changes meaning, raise `VERSION` and extend `migrate`.
 - Two-space indent, single quotes, semicolons. Comments explain why.
 
 ## 5. Git & contribution workflow

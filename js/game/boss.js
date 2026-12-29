@@ -46,6 +46,14 @@ export const BOSSES = {
       { sway: [220, 4.4], attacks: { beam: 4, rubble: 3.2 } },
     ],
   },
+  potter: {
+    name: 'The First Potter', hp: 30, shape: 'circle', r: 70, y: 220, world: 0, pts: 15000, secret: true,
+    phases: [
+      { sway: [120, 8], orbit: ['stone', 6, 140, 0.9], attacks: { lay: 7, bolt: 4 } },
+      { sway: [180, 6], orbit: ['heart', 2, 140, -1], attacks: { shards: 3.6, flip: 5 } },
+      { sway: [200, 5], orbit: ['powder', 8, 146, 1.4], attacks: { rubble: 3.4, beam: 5 } },
+    ],
+  },
 };
 export const BOSS_ORDER = ['mason', 'rime', 'lodestar', 'watch', 'kiln'];
 

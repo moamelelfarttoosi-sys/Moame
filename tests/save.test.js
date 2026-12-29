@@ -1,56 +1,54 @@
+// Storage: old saves, broken saves, backups.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Save, defaults } from '../js/core/save.js';
-
-const store = (init = null) => { let v = init; return { getItem: () => v, setItem: (_, x) => { v = x; }, get value() { return v; } }; };
-const result = (over = {}) => ({
-  spec: { mode: 'classic', level: 0 }, won: true, score: 1000, stars: 2, time: 60,
-  stats: { bricks: 40, touches: 9, maxCombo: 5, shards: 3, powerups: 1, manias: 0, livesLost: 0, explosions: 0, hoops: 0, secrets: 0, boards: 1, depth: 0 }, ...over,
-});
+import { Save, defaults, VERSION } from '../js/core/save.js';
+import { Progress } from '../js/meta/progress.js';
+import { store } from './helpers.js';
 
 test('bad saves fall back to defaults', () => {
-  for (const bad of ['{', 'null', '[]', '"x"', '{"unlocked":"9","stats":5,"settings":null,"paddle":"nope"}', '{"unlocked":1e999}']) assert.deepEqual(new Save(store(bad)).data, defaults());
+  for (const bad of ['{', 'null', '[]', '"x"', '{"v":2,"unlocked":"9","stats":5,"settings":null,"look":{"paddle":"nope"},"events":[]}', '{"v":2,"unlocked":1e999}']) assert.deepEqual(new Save(store(bad)).data, defaults(), bad);
   assert.deepEqual(new Save(null).data, defaults());
   new Save({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } }).write();
 });
 
-test('a clear unlocks, pays only for new stars, and survives a reload', () => {
-  const st = store();
+test('an unreadable save is set aside, not lost', () => {
+  const st = store('{"v":2,"shards":');
   const s = new Save(st);
-  const a = s.record(result(), '2026-12-29');
-  assert.equal(s.data.unlocked, 2);
-  assert.equal(s.data.shards, 3 + 20 + 10); // caught, two stars, first achievement
-  assert.ok(a.isBest);
-  const b = s.record(result({ score: 900, stars: 1 }), '2026-12-29');
-  assert.equal(b.isBest, false);
-  assert.equal(s.data.stars[0], 2);
-  assert.equal(s.data.shards, 36);
-  assert.deepEqual(new Save(st).data, s.data);
+  assert.ok(s.recovered);
+  assert.equal(st.getItem('brickmania.save.unreadable'), '{"v":2,"shards":');
+  assert.equal(new Save(store()).recovered, false);
 });
 
-test('a loss records statistics but no best score', () => {
-  const s = new Save(store());
-  s.record(result({ won: false, stars: 0 }), '2026-12-29');
-  assert.deepEqual([s.data.unlocked, s.data.best, s.data.stats.bricks], [1, {}, 40]);
+test('a version 1 save keeps everything it had', () => {
+  const old = {
+    v: 1, settings: { music: 0.2, sfx: 0.8, shake: false, calm: false, sens: 1.4 }, unlocked: 12, stars: { 0: 3, 1: 2 }, best: { c0: 5000 }, done: { c0: 1, c1: 1 },
+    bosses: { mason: 1 }, shards: 340, stats: { runs: 20, bricks: 900 }, owned: { cream: 1, cobalt: 1, ember: 1 }, paddle: 'cobalt', trail: 'ember', got: {}, streak: { last: '2026-12-28', n: 4 },
+  };
+  const d = new Progress(store(JSON.stringify(old))).data;
+  assert.equal(d.v, VERSION);
+  assert.deepEqual([d.unlocked, d.shards, d.stats.bricks, d.settings.music, d.settings.shake, d.streak.n, d.best.c0, d.look.paddle], [12, 340, 900, 0.2, false, 4, 5000, 'cobalt']);
+  assert.ok(d.xp > 0, 'earlier play counts towards the level');
+  assert.ok(d.owned.cobalt);
 });
 
-test('daily streaks count consecutive days, across a year end', () => {
-  const s = new Save(store());
-  for (const [day, n] of [['2026-12-31', 1], ['2027-01-01', 2], ['2027-01-01', 2], ['2027-01-03', 1]]) {
-    s.record(result({ spec: { mode: 'daily', key: day } }), day);
-    assert.equal(s.data.streak.n, n, day);
+test('a backup code restores progress and rejects nonsense', () => {
+  const a = new Progress(store());
+  a.grant({ shards: 900, xp: 2000 });
+  a.data.name = 'Zoë';
+  a.buy('cobalt');
+  const b = new Progress(store());
+  for (const bad of ['', 'hello', 'BMSAVE-', 'BMSAVE-e30', a.exportCode().slice(0, -40)]) {
+    assert.equal(b.importCode(bad), false, bad.slice(0, 12));
+    assert.deepEqual(b.data, new Progress(store()).data);
   }
-  assert.equal(s.data.stats.dailies, 3);
+  assert.ok(b.importCode(`  ${a.exportCode().replace(/(.{60})/g, '$1\n')} `));
+  assert.deepEqual(b.data, a.data);
 });
 
-test('buying needs enough shards and reset keeps settings', () => {
-  const s = new Save(store());
-  assert.equal(s.buy({ id: 'gold', cost: 600 }), false);
-  s.data.shards = 700;
-  assert.ok(s.buy({ id: 'gold', cost: 600 }));
-  assert.equal(s.data.shards, 100);
+test('a reset keeps the settings only', () => {
+  const s = new Progress(store());
+  s.grant({ shards: 700 });
   s.data.settings.music = 0.1;
   s.reset();
-  assert.equal(s.data.shards, 0);
-  assert.equal(s.data.settings.music, 0.1);
+  assert.deepEqual(s.data, { ...defaults(), settings: { ...defaults().settings, music: 0.1 } });
 });

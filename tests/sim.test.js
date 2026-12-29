@@ -256,3 +256,48 @@ test('keyboard movement stops at the walls', () => {
     assert.ok(Math.abs(s.paddle.x - (W - s.paddle.w / 2)) < 1);
   }
 });
+
+test('a hit from the very middle of the paddle is critical once', () => {
+  const s = make(['b.....']);
+  s.action();
+  const b = s.balls[0];
+  Object.assign(b, { x: s.paddle.x, y: PADDLE_Y - 30, vx: 0, vy: 450 });
+  run(s, 0.1);
+  assert.ok(b.crit && s.stats.pures === 1);
+  const iron = s.bricks[0];
+  Object.assign(b, { x: iron.x, y: iron.y + 60, vx: 0, vy: -450 });
+  run(s, 0.15);
+  assert.equal(s.stats.crits, 1);
+  assert.ok(!b.crit);
+  assert.ok(!iron.alive || iron.hp <= 1, 'iron takes more than one point');
+  // Off centre, nothing happens.
+  Object.assign(b, { x: s.paddle.x + 40, y: PADDLE_Y - 30, vx: 0, vy: 450 });
+  run(s, 0.1);
+  assert.ok(!b.crit);
+});
+
+test('event bricks: charge jumps to three neighbours, chests drop relics', () => {
+  const s = make(['1111Z1', '......', '......', 'T.....']);
+  idle(s);
+  s.damage(s.bricks.find(b => b.type === 'energy'), 1, 'ball', s.balls[0]);
+  run(s, 0.4);
+  assert.ok(s.stats.arcs >= 3);
+  const chest = s.bricks.find(b => b.type === 'chest' && b.alive);
+  while (chest.alive) s.damage(chest, 1, 'laser');
+  assert.ok(s.pickups.some(p => p.relic));
+  s.setTarget(chest.x);
+  run(s, 9);
+  assert.equal(s.stats.relics, 1);
+});
+
+test('a score objective refills the wall and wins at the target', () => {
+  const s = make(['1.....'], { objective: { type: 'score', n: 3000 }, time: 60 });
+  idle(s);
+  let guard = 0;
+  while (s.state === 'play' && guard++ < 400) {
+    for (const b of s.bricks) if (b.alive) s.damage(b, 9, 'laser');
+    run(s, 0.1);
+  }
+  assert.equal(s.state, 'won');
+  assert.ok(s.score >= 3000);
+});

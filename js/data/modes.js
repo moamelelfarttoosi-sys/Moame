@@ -44,6 +44,11 @@ export const EXPERIMENTS = [
     ents: [rotor(360, 540, 180, 1.6)], rows: ['5.55.5', '4E44.4', '5.55.5', 'a.aaEa', '3.33.3'] },
 ];
 
+// Opened by one of the secrets in items.js.
+export const HIDDEN_STAGE = { id: 'kiln', name: 'The old kiln', about: 'Bricked up before the town had a name.', world: 0, tip: 'Nobody has fired this one in a century.',
+  rows: ['..HbbH', '.b1111', 'b1E1T1', 'b1111L', 'b1E1T1', '.b1111', '..bbbb', '.?..U.'],
+  ents: [{ k: 'portal', x: 90, y: 640, x2: 360, y2: 330, r: 26 }] };
+
 export const DAILY_TWISTS = [
   { id: 'dark', name: 'Lights out', mods: { dark: true } },
   { id: 'slip', name: 'Slick floor', mods: { slippery: true } },

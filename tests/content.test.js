@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { buildSession, resultOf, nextSpec, dailyFor } from '../js/game/session.js';
 import { LEVELS } from '../js/data/levels.js';
 import { PARS } from '../js/data/pars.js';
-import { MISSIONS, EXPERIMENTS } from '../js/data/modes.js';
+import { MISSIONS, EXPERIMENTS, HIDDEN_STAGE } from '../js/data/modes.js';
+import { EVENTS } from '../js/data/events.js';
 import { BOSS_ORDER } from '../js/game/boss.js';
 import { makeRng } from '../js/core/rng.js';
-import { playBot } from './bot.js';
+import { playBot } from '../js/game/bot.js';
 
 function wins(spec, tries) {
   for (let i = 0; i < tries; i++) {
@@ -30,7 +31,7 @@ function wins(spec, tries) {
 test('layouts are well formed', () => {
   assert.equal(LEVELS.length, 40);
   assert.equal(PARS.length, 40);
-  for (const L of [...LEVELS, ...MISSIONS, ...EXPERIMENTS]) {
+  for (const L of [...LEVELS, ...MISSIONS, ...EXPERIMENTS, HIDDEN_STAGE, ...EVENTS.flatMap(e => e.stages)]) {
     assert.ok(L.boss || L.rows, L.name);
     for (const r of L.rows ?? []) assert.ok(r.length === 6 || r.length === 12, `${L.name}: "${r}"`);
   }
@@ -48,6 +49,16 @@ for (let w = 0; w < 5; w++) {
 test('every mission can be completed', () => { for (const m of MISSIONS) assert.ok(wins({ mode: 'challenge', id: m.id }, 14), m.name); });
 test('every experiment can be cleared', () => { for (const m of EXPERIMENTS) assert.ok(wins({ mode: 'lab', id: m.id }, 6), m.name); });
 test('every boss can be beaten', () => { for (const id of BOSS_ORDER) assert.ok(wins({ mode: 'boss', id }, 14), id); });
+
+for (const e of EVENTS) {
+  test(`${e.name}: every stage can be cleared`, () => {
+    e.stages.forEach((x, stage) => assert.ok(wins({ mode: 'event', id: e.id, stage }, 14), x.name));
+  });
+}
+test('the hidden stage and the hidden boss can be beaten', () => {
+  assert.ok(wins({ mode: 'secret', id: 'kiln' }, 14), 'stage');
+  assert.ok(wins({ mode: 'boss', id: 'potter' }, 14), 'boss');
+});
 
 test('the gauntlet runs through all five bosses', () => {
   const s = buildSession({ mode: 'boss', id: 'gauntlet' });
@@ -104,4 +115,5 @@ test('next steps through each mode and stops', () => {
   assert.equal(nextSpec({ mode: 'classic', level: 39 }), null);
   assert.deepEqual(nextSpec({ mode: 'boss', id: 'kiln' }), { mode: 'boss', id: 'gauntlet' });
   assert.equal(nextSpec({ mode: 'boss', id: 'gauntlet' }), null);
+  assert.equal(nextSpec({ mode: 'boss', id: 'potter' }), null, 'the hidden boss leads nowhere');
 });

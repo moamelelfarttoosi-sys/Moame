@@ -6,7 +6,7 @@ import { availableParallelism } from 'node:os';
 import { buildSession, resultOf } from '../js/game/session.js';
 import { LEVELS } from '../js/data/levels.js';
 import { makeRng } from '../js/core/rng.js';
-import { playBot } from '../tests/bot.js';
+import { playBot } from '../js/game/bot.js';
 
 const SEEDS = 7;
 if (isMainThread) {

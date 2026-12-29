@@ -27,8 +27,8 @@ export class Particles {
     return Math.max(1, Math.round(n * this.budget * (this.list.length > MAX * 0.6 ? 0.4 : 1)));
   }
 
-  shatter(x, y, w, h, colors, power = 1) {
-    for (let i = this.count(9); i--;) {
+  shatter(x, y, w, h, colors, power = 1, n = 9) {
+    for (let i = this.count(n); i--;) {
       const px = rnd(-0.5, 0.5);
       const py = rnd(-0.5, 0.5);
       this.add({
@@ -37,6 +37,28 @@ export class Particles {
       });
     }
     for (let i = this.count(2); i--;) this.add({ kind: 'smoke', x: x + rnd(-12, 12), y, vx: rnd(-20, 20), vy: rnd(-30, 0), s: rnd(10, 18), life: rnd(0.3, 0.55), color: '#e8c9a8' });
+  }
+
+  // Shatter styles are cosmetics; 'shards' is the plain one above.
+  burst(style, b, colors, power) {
+    const { x, y, w, h } = b;
+    if (style === 'shards' || !style) return this.shatter(x, y, w, h, colors, power);
+    this.shatter(x, y, w, h, colors, power * 0.6, 3);
+    const each = (n, make) => { for (let i = this.count(n); i--;) this.add({ x: x + rnd(-0.5, 0.5) * w, y: y + rnd(-0.5, 0.5) * h, ...make(i) }); };
+    if (style === 'dust') each(5, i => ({ kind: 'smoke', vx: rnd(-70, 70), vy: rnd(-60, 10), drag: 2, s: rnd(12, 24), life: rnd(0.5, 0.9), color: colors[i % colors.length] }));
+    if (style === 'petals') each(7, i => ({ kind: 'petal', vx: rnd(-130, 130), vy: rnd(-150, -10), drag: 1.8, g: 190, a: rnd(0, 6), va: rnd(-4, 4), s: rnd(6, 10), life: rnd(0.8, 1.4), color: ['#ffd0e4', '#ff9fb0', '#fff1d9'][i % 3] }));
+    if (style === 'sparks') this.sparks(x, y, '#ffd36b', 12, 460);
+    if (style === 'coins') each(5, () => ({ kind: 'coin', vx: rnd(-160, 160), vy: rnd(-340, -120), g: 900, a: rnd(0, 6), va: rnd(8, 14), s: rnd(5, 7), life: rnd(0.6, 0.9), color: '#f2c14e' }));
+    if (style === 'confetti') each(9, i => ({ kind: 'paper', vx: rnd(-220, 220), vy: rnd(-300, -60), drag: 2.2, g: 360, a: rnd(0, 6), va: rnd(-12, 12), s: rnd(4, 7), life: rnd(0.8, 1.3), color: ['#e5482d', '#f2a71b', '#25b7a6', '#3c70d6', '#cc5288', '#fff1d9'][i % 6] }));
+    if (style === 'arc') {
+      this.sparks(x, y, '#3df0d8', 5, 300);
+      for (let i = this.count(2); i--;) this.bolt(x, y, x + rnd(-80, 80), y + rnd(-60, 60), i ? '#ff3f8e' : '#3df0d8');
+    }
+  }
+
+  // A jagged line between two points.
+  bolt(x, y, x2, y2, color, life = 0.22) {
+    this.add({ kind: 'bolt', x, y, x2, y2, s: rnd(0.4, 1), life, color });
   }
 
   sparks(x, y, color, n, speed = 260) {
@@ -95,6 +117,36 @@ export class Particles {
         g.beginPath();
         g.moveTo(p.x, p.y);
         g.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
+        g.stroke();
+      } else if (p.kind === 'petal' || p.kind === 'coin') {
+        g.globalAlpha = f > 0.7 ? (1 - f) / 0.3 : 1;
+        g.fillStyle = p.color;
+        g.beginPath();
+        if (p.kind === 'coin') g.ellipse(p.x, p.y, Math.abs(Math.cos(p.a)) * p.s + 0.8, p.s, 0, 0, 6.283);
+        else g.ellipse(p.x + Math.sin(p.t * 5 + p.s) * 8, p.y, p.s, p.s * 0.5, p.a, 0, 6.283);
+        g.fill();
+      } else if (p.kind === 'paper') {
+        g.globalAlpha = f > 0.7 ? (1 - f) / 0.3 : 1;
+        g.fillStyle = p.color;
+        const c = Math.cos(p.a) * p.s;
+        const s = Math.sin(p.a * 0.6) * p.s * 0.5;
+        g.beginPath();
+        g.moveTo(p.x - c, p.y - s);
+        g.lineTo(p.x + s, p.y - p.s * 0.6);
+        g.lineTo(p.x + c, p.y + s);
+        g.lineTo(p.x - s, p.y + p.s * 0.6);
+        g.fill();
+      } else if (p.kind === 'bolt') {
+        g.globalAlpha = 1 - f;
+        g.strokeStyle = p.color;
+        g.lineWidth = 3.5 * (1 - f) + 1;
+        g.lineJoin = 'round';
+        const nx = -(p.y2 - p.y) * 0.16;
+        const ny = (p.x2 - p.x) * 0.16;
+        g.beginPath();
+        g.moveTo(p.x, p.y);
+        for (let i = 1; i < 5; i++) { const k = (i % 2 ? 1 : -1) * p.s; g.lineTo(p.x + ((p.x2 - p.x) * i) / 5 + nx * k, p.y + ((p.y2 - p.y) * i) / 5 + ny * k); }
+        g.lineTo(p.x2, p.y2);
         g.stroke();
       } else if (p.kind === 'ring') {
         g.globalAlpha = 1 - f;

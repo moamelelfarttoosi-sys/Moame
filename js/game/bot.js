@@ -1,14 +1,14 @@
-// An automatic player: follows the most urgent falling ball, varies its aim,
+// An automatic player, used by the tests and as the house bots in weekly
+// competitions: follows the most urgent falling ball, varies its aim,
 // and has a limited hand speed so it can miss.
-import { H, PADDLE_Y, STEP, W } from '../js/core/config.js';
+import { H, PADDLE_Y, STEP, W } from '../core/config.js';
 
-export function playBot(sim, { seconds = 600, skill = 1500, each } = {}) {
+// Returns a function that decides and steps the sim once.
+export function makeBot(sim, { skill = 1500, wobble = 0 } = {}) {
   let aim = 0.3;
   let touches = 0;
   let x = W / 2;
-  const steps = seconds / STEP;
-  let i = 0;
-  for (; i < steps && sim.state === 'play'; i++) {
+  return () => {
     if (sim.balls.some(b => b.stuck) || sim.heat >= 100) sim.action();
     let want = W / 2;
     let soon = Infinity;
@@ -22,7 +22,7 @@ export function playBot(sim, { seconds = 600, skill = 1500, each } = {}) {
         if (sim.mods.wrap) px = (px + W) % W;
         else if (px < 0) px = -px;
         else if (px > W) px = 2 * W - px;
-        want = px - aim * (sim.paddle.w / 2) * 0.8;
+        want = px - aim * (sim.paddle.w / 2) * 0.8 + Math.sin(touches * 5.3) * wobble;
       }
     }
     // Step aside for falling hazards unless a ball needs catching right now.
@@ -42,6 +42,15 @@ export function playBot(sim, { seconds = 600, skill = 1500, each } = {}) {
     x += Math.max(-skill * STEP, Math.min(skill * STEP, want - x));
     sim.setTarget(sim.mods.mirror ? W - x : x);
     sim.update(STEP);
+  };
+}
+
+export function playBot(sim, { seconds = 600, each, ...options } = {}) {
+  const step = makeBot(sim, options);
+  const steps = seconds / STEP;
+  let i = 0;
+  for (; i < steps && sim.state === 'play'; i++) {
+    step();
     each?.(sim, i);
     sim.events.length = 0;
   }

@@ -1,19 +1,27 @@
 // Application shell: owns the loop, screen navigation, layout and the current run.
 import { W, H, STEP } from './core/config.js';
-import { Save } from './core/save.js';
-import { buildSession, resultOf, dayKey } from './game/session.js';
-import { PADDLES, TRAILS } from './data/rewards.js';
+import { Progress, eventOn } from './meta/progress.js';
+import { Rivals } from './meta/rivals.js';
+import { duelCode, readDuel, cleanName } from './meta/duel.js';
+import { dayKey, weekIndex } from './meta/dates.js';
+import { buildSession, resultOf } from './game/session.js';
+import { ITEM } from './data/items.js';
 import { POWERUPS } from './data/powerups.js';
 import { LEVELS, worldOf } from './data/levels.js';
 import { Renderer } from './render/renderer.js';
 import { TitleWall } from './render/title.js';
 import { paintScene, paintFrame } from './render/scene.js';
 import { AudioEngine } from './audio/audio.js';
-import { SCREENS, paintArt, fmt } from './ui/screens.js';
+import { SCREENS, DIALOGS } from './ui/screens.js';
+import { chrome, fmt, plural, TAB_OF } from './ui/kit.js';
+import { paintArt } from './ui/art.js';
+import { Preview } from './ui/preview.js';
+import { shareCard } from './ui/share.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './ui/input.js';
 
 const $ = id => document.getElementById(id);
+const SECRET_KEYS = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
 
 function storage() {
   try {
@@ -26,7 +34,8 @@ function storage() {
 class App {
   constructor() {
     const store = storage();
-    this.save = new Save(store);
+    this.save = new Progress(store);
+    this.rivals = new Rivals(this.save);
     if (this.save.data.stats.runs === 0 && matchMedia('(prefers-reduced-motion: reduce)').matches) {
       Object.assign(this.save.data.settings, { shake: false, calm: true });
     }
@@ -46,6 +55,8 @@ class App {
     this.resize();
     this.audio.play('menu');
     this.go('home');
+    $('boot').remove();
+    if (this.save.recovered) this.toast('Saved progress could not be read', 'Starting fresh. The old data was set aside.', 'bad');
     requestAnimationFrame(t => this.frame(t));
   }
 
@@ -53,37 +64,110 @@ class App {
   get playing() { return this.state === 'play' && this.sim.state === 'play'; }
 
   applySettings() {
-    const { settings, paddle, trail } = this.save.data;
+    const { settings, look } = this.save.data;
     this.audio.setVolume(settings);
     this.renderer.setOptions(settings);
-    this.renderer.setCosmetics(paddle, trail);
+    this.renderer.setCosmetics(look);
   }
 
   // ---- Navigation ----
   go(name, extra = {}) {
+    this.shut();
+    const today = dayKey();
+    const late = this.save.roll(today);
+    if (late) this.toast('Welcome back', `${plural(late, 'finished reward')} from before ${late > 1 ? 'were' : 'was'} added for you.`);
+    const menu = this.state === 'menu' && !!name;
     const from = this.state === 'pause' ? 'pause' : '';
     this.screen = name;
+    this.extra = extra;
     const root = $('screen');
-    const ctx = { today: dayKey(), save: this.save, from, title: this.session?.title, ...extra };
+    const ctx = { today, save: this.save, from, title: this.session?.title, sub: this.session?.sub, ...extra };
     root.innerHTML = name ? SCREENS[name](this.save.data, ctx) : '';
-    root.className = name && name !== 'home' ? 'dim' : '';
+    root.className = menu && name === 'home' ? '' : 'dim';
     root.scrollTop = 0;
+    document.body.classList.toggle('menus', menu);
+    this.paintHead();
     this.title = null;
     if (name === 'home') {
       this.title = new TitleWall($('title'));
+      this.title.onRally = n => { if (n === 10) this.discover('kiln'); };
       const c = $('title');
-      c.addEventListener('pointermove', e => { if (this.title) this.title.pointer = e.clientX - c.getBoundingClientRect().left; });
-      c.addEventListener('pointerleave', () => { if (this.title) this.title.pointer = null; });
+      const aim = e => { if (this.title) this.title.pointer = e.clientX - c.getBoundingClientRect().left; };
+      const drop = () => { if (this.title) this.title.pointer = null; };
+      c.addEventListener('pointerdown', aim);
+      c.addEventListener('pointermove', aim);
+      c.addEventListener('pointerleave', drop);
+      c.addEventListener('pointercancel', drop);
       this.resizeTitle();
     }
     paintArt(root);
-    const primary = root.querySelector('.go') ?? root.querySelector('button:not(:disabled)');
+    const primary = root.querySelector('.go') ?? root.querySelector('[data-back]') ?? root.querySelector('button:not(:disabled)');
     clearTimeout(this.focusT);
     // A short wait stops a held Space from pressing the new screen's button.
-    if (name) this.focusT = setTimeout(() => primary?.focus({ preventScroll: true, focusVisible: false }), name === 'result' ? 700 : 60);
+    if (name) this.focusT = setTimeout(() => { if (!$('dialog').open) primary?.focus({ preventScroll: true, focusVisible: false }); }, name === 'result' ? 700 : 60);
+  }
+
+  paintHead() {
+    const head = $('head');
+    head.hidden = !document.body.classList.contains('menus');
+    if (head.hidden) return;
+    this.alerts = this.save.alerts(dayKey());
+    head.innerHTML = chrome(this.save.data, this.screen, this.alerts);
+    paintArt(head);
+  }
+
+  // Redraw the current page in place, keeping the scroll position and focus.
+  refresh() {
+    const root = $('screen');
+    const y = root.scrollTop;
+    const x = root.querySelector('.track-scroll')?.scrollLeft;
+    this.go(this.screen, this.extra);
+    root.classList.add('still');
+    root.scrollTop = y;
+    if (x) root.querySelector('.track-scroll').scrollLeft = x;
+  }
+
+  // ---- Dialogs ----
+  open(name, ctx = {}) {
+    const el = $('dialog');
+    this.shut();
+    el.innerHTML = DIALOGS[name](this.save.data, ctx);
+    el.dataset.kind = name;
+    el.setAttribute('aria-label', el.querySelector('h2').textContent);
+    el.showModal();
+    paintArt(el);
+    const c = el.querySelector('[data-preview]');
+    this.preview = c ? new Preview(c, this.save.data.look, c.dataset.preview) : null;
+    (el.querySelector('input:not([readonly])') ?? el.querySelector('.go:not(:disabled)') ?? el.querySelector('button'))?.focus({ focusVisible: false });
+  }
+
+  shut() {
+    this.preview = null;
+    document.body.append($('toasts'));
+    if ($('dialog').open) $('dialog').close();
+  }
+
+  // Report something handed over. Small sums get a line, anything more a dialog.
+  award(got, title, { always = false, note } = {}) {
+    if (!got) return;
+    this.refresh();
+    const big = always || got.items.length || got.levels.length || got.unlocked.length;
+    this.audio.sound(got.levels.length ? 'level' : big ? 'reveal' : 'claim');
+    if (big) this.open('reveal', { title, note, got });
+    else this.toast(title, [got.shards && `${got.shards} shards`, got.xp && `${got.xp} XP`, got.eventXp && `${got.eventXp} event XP`].filter(Boolean).join(', '));
+  }
+
+  discover(id) {
+    const got = this.save.find(id);
+    if (!got) return;
+    this.refresh();
+    this.audio.sound('secret');
+    this.open('reveal', { title: got.secret.name, note: got.secret.about, got });
   }
 
   start(spec) {
+    if (this.state === 'menu') this.origin = TAB_OF[this.screen] ? this.screen : 'home';
+    this.shut();
     this.session = buildSession(spec);
     this.state = 'play';
     this.acc = 0;
@@ -145,12 +229,14 @@ class App {
   }
 
   escape(code) {
+    if ($('dialog').open) return; // the dialog closes itself
     if (this.state === 'play') this.pause();
     else if (this.state === 'pause') this.screen === 'pause' ? this.resume() : this.go('pause');
-    else if (this.state === 'menu' && this.screen !== 'home' && code === 'Escape') $('screen').querySelector('.top [data-go]')?.click();
+    else if (this.state === 'menu' && this.screen !== 'home' && code === 'Escape') ($('screen').querySelector('[data-back]') ?? $('head').querySelector('[data-go=home]')).click();
   }
 
   quit() {
+    this.leave();
     this.state = 'menu';
     this.session = null;
     $('stage').hidden = true;
@@ -158,7 +244,12 @@ class App {
     this.audio.hush(false);
     this.audio.play('menu');
     this.resize();
-    this.go('home');
+    this.go(this.origin ?? 'home');
+  }
+
+  // Note a run given up part-way, for the statistics.
+  leave() {
+    if (this.sim?.state === 'play' && this.sim.started) this.save.abandon(this.session.spec);
   }
 
   finish() {
@@ -166,10 +257,12 @@ class App {
     const result = resultOf(this.session);
     const info = this.save.record(result, dayKey());
     $('stage').classList.add('idle');
+    this.result = result;
     this.go('result', { result, info });
-    this.countUp($('r-score'), result.score);
+    if ($('r-score')) this.countUp($('r-score'), result.score);
     if (result.won || result.spec.mode === 'time' || result.spec.mode === 'endless') for (let i = 0; i < result.stars; i++) setTimeout(() => this.audio.sound('star', { i }), 470 + i * 220);
-    if (info.unlocked.length) setTimeout(() => this.audio.sound('secret'), 1300);
+    if (info.levels.length) setTimeout(() => this.audio.sound('level'), 1300);
+    else if (info.unlocked.length || info.secrets.length) setTimeout(() => this.audio.sound('secret'), 1300);
   }
 
   countUp(el, to) {
@@ -183,40 +276,26 @@ class App {
     requestAnimationFrame(tick);
   }
 
-  toast(title, about) {
+  toast(title, about, kind = '') {
     const el = document.createElement('div');
-    el.className = 'toast';
-    el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div><b></b><span></span></div>';
+    el.className = `toast ${kind}`;
+    el.innerHTML = '<div><b></b><span></span></div>';
     el.querySelector('b').textContent = title;
     el.querySelector('span').textContent = about;
+    const box = $('dialog').open ? $('dialog') : document.body; // dialogs sit above everything else
+    box.append($('toasts'));
     $('toasts').append(el);
+    while ($('toasts').childElementCount > 3) $('toasts').firstChild.remove();
     setTimeout(() => el.remove(), 3600);
   }
 
   // ---- Wiring ----
   bind() {
+    for (const id of ['head', 'screen', 'dialog']) $(id).addEventListener('click', e => this.click(e));
+    $('dialog').addEventListener('click', e => { if (e.target === $('dialog')) this.shut(); }); // the backdrop
+    $('dialog').addEventListener('close', () => { this.preview = null; document.body.append($('toasts')); });
+    document.addEventListener('submit', e => { e.preventDefault(); this.submit(e.target); });
     const root = $('screen');
-    root.addEventListener('click', e => {
-      const b = e.target.closest('button');
-      if (!b || b.disabled) return;
-      this.audio.unlock();
-      const { go, play, act, buy, flip } = b.dataset;
-      if (buy) return this.buy(...buy.split(':'));
-      this.audio.sound(b.classList.contains('icon') ? 'back' : 'click');
-      if (go) this.go(go);
-      else if (play) this.start(JSON.parse(play));
-      else if (flip) {
-        const s = this.save.data.settings;
-        s[flip] = !s[flip];
-        b.setAttribute('aria-checked', s[flip]);
-        this.applySettings();
-        this.save.write();
-      } else if (act === 'resume') this.resume();
-      else if (act === 'restart') this.start(this.session.spec);
-      else if (act === 'quit') this.quit();
-      else if (act === 'fullscreen') this.fullscreen();
-      else if (act === 'reset') this.reset(b);
-    });
     root.addEventListener('input', e => {
       const id = e.target.dataset.set;
       if (!id) return;
@@ -230,46 +309,143 @@ class App {
     $('pause').addEventListener('click', () => { this.audio.unlock(); this.pause(); });
     $('heat').addEventListener('click', () => { this.act(); $('heat').blur(); });
     window.addEventListener('pointerdown', () => this.audio.unlock());
-    window.addEventListener('keydown', () => this.audio.unlock());
+    let typed = [];
+    window.addEventListener('keydown', e => {
+      this.audio.unlock();
+      if (this.screen !== 'home' || $('dialog').open) return;
+      typed = [...typed, e.code].slice(-SECRET_KEYS.length);
+      if (typed.join() === SECRET_KEYS.join()) this.discover('code');
+    });
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('blur', () => this.pause());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
+      else if (this.state === 'menu' && !$('dialog').open && this.save.today !== dayKey()) this.go(this.screen, this.extra);
       this.audio.sleep(document.hidden);
       this.last = 0;
     });
     document.fonts?.ready.then(() => this.renderer.sprites.cache.clear());
   }
 
-  reset(b) {
-    if (!b.dataset.sure) {
-      b.dataset.sure = 1;
-      b.textContent = 'Erase it all';
-      b.classList.add('go');
-      $('reset-note').textContent = 'This cannot be undone. Press again to confirm.';
-      return;
-    }
-    this.save.reset();
-    this.applySettings();
-    this.go('home');
-    this.toast('Progress reset', 'Your settings were kept.');
+  click(e) {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    this.audio.unlock();
+    const { go, play, act, arg, flip, claim, scroll } = b.dataset;
+    if (claim) return this.claim(claim);
+    this.audio.sound(b.classList.contains('icon') ? 'back' : 'click');
+    if (go) {
+      this.go(go);
+      if (scroll) $('screen').querySelector(scroll)?.scrollIntoView({ block: 'center' });
+    } else if (play) this.start(JSON.parse(play));
+    else if (flip) {
+      const s = this.save.data.settings;
+      s[flip] = !s[flip];
+      b.setAttribute('aria-checked', s[flip]);
+      this.applySettings();
+      this.save.write();
+    } else if (act) this.acts[act].call(this, arg);
   }
 
-  buy(kind, id) {
-    const d = this.save.data;
-    const item = (kind === 'paddle' ? PADDLES : TRAILS).find(p => p.id === id);
-    if (!d.owned[id] && !this.save.buy(item)) {
-      this.audio.sound('deny');
-      this.toast('Not enough shards', `${item.name} costs ${item.cost}. You have ${d.shards}.`);
-      return;
+  acts = {
+    resume() { this.resume(); },
+    restart() { this.leave(); this.start(this.session.spec); },
+    quit() { this.quit(); },
+    close() { this.shut(); },
+    fullscreen() { this.fullscreen(); },
+    alerts() { this.open('alerts', { alerts: this.alerts }); },
+    rename() { this.open('rename'); },
+    backup() { this.open('backup', { code: this.save.exportCode() }); },
+    'ask-reset'() { this.open('reset'); },
+    reset() {
+      this.save.reset();
+      this.applySettings();
+      this.go('home');
+      this.toast('Progress erased', 'Your settings were kept.');
+    },
+    kind(kind) { this.go('collection', { kind }); },
+    item(id) {
+      if (this.save.data.fresh[id]) {
+        delete this.save.data.fresh[id];
+        this.save.write();
+        this.refresh();
+      }
+      this.open('item', { id });
+    },
+    wear(id) {
+      this.save.wear(id);
+      this.applySettings();
+      this.audio.sound('buy');
+      this.refresh();
+      this.toast(ITEM[id].name, 'In use now.');
+    },
+    buy(id) {
+      const got = this.save.buy(id);
+      if (!got) return this.audio.sound('deny');
+      this.award(got, 'New piece', { always: true });
+    },
+    share() {
+      const { session, result } = this;
+      this.card = shareCard({ result, title: session.title, world: session.world, data: this.save.data });
+      this.open('share', { image: this.card, code: duelCode(result, this.save.data.name), canShare: !!navigator.share });
+    },
+    async send() {
+      const code = $('s-code')?.value;
+      const data = { title: 'BrickMania', text: `I scored ${fmt(this.result.score)} in BrickMania.${code ? ` Beat it with this duel code: ${code}` : ''}` };
+      try {
+        const file = new File([await (await fetch(this.card)).blob()], 'brickmania.png', { type: 'image/png' });
+        if (navigator.canShare?.({ files: [file] })) data.files = [file];
+      } catch { /* share the text alone */ }
+      navigator.share(data).catch(() => {}); // the player closed the share sheet
+    },
+    async copy(id) {
+      const el = $(id);
+      el.select();
+      try {
+        await navigator.clipboard.writeText(el.value);
+        this.toast('Copied', 'Paste it wherever you like.');
+      } catch {
+        this.toast('Copying is blocked here', 'The code is selected: copy it by hand.', 'bad');
+      }
+    },
+  };
+
+  claim(what) {
+    const today = dayKey();
+    const [kind, id] = what.split(':');
+    const { save } = this;
+    save.roll(today);
+    const { event } = eventOn(today);
+    if (kind === 'quest') this.award(save.claimQuest(id), id === 'all' ? 'All four tasks done' : 'Task claimed');
+    if (kind === 'day') this.award(save.claimDay(today), 'From the shelf', { always: true });
+    if (kind === 'mission') this.award(save.claimMission(event.id, id, today), 'Mission claimed');
+    if (kind === 'track') this.award(save.claimTrack(event.id, +id, today), event.name);
+    if (kind === 'tier') this.award(save.claimTier(weekIndex(today), id), 'Competition reward');
+  }
+
+  submit(form) {
+    const value = Object.values(Object.fromEntries(new FormData(form)))[0] ?? '';
+    if (form.dataset.form === 'name') {
+      this.save.data.name = cleanName(value);
+      this.save.write();
+      this.refresh();
     }
-    d[kind] = id;
-    this.save.write();
-    this.applySettings();
-    this.audio.sound('buy');
-    const y = $('screen').scrollTop;
-    this.go('workshop');
-    $('screen').scrollTop = y;
+    if (form.dataset.form === 'duel') {
+      const duel = readDuel(value);
+      $('code-note').textContent = duel ? '' : value.trim() ? 'That code does not work. Check for missing characters.' : 'Enter a code first.';
+      if (duel) this.open('duel', { duel, title: buildSession(duel).title });
+      else this.audio.sound('deny');
+    }
+    if (form.dataset.form === 'restore') {
+      if (!this.save.importCode(value)) {
+        $('b-note').textContent = 'That code could not be read. Nothing was changed.';
+        return this.audio.sound('deny');
+      }
+      this.save.sync();
+      this.applySettings();
+      this.go('profile');
+      this.toast('Progress restored', 'Everything from the code is here.');
+    }
   }
 
   fullscreen() {
@@ -284,16 +460,22 @@ class App {
     const vh = innerHeight;
     const dpr = Math.min(2, devicePixelRatio || 1);
     const world = this.session ? this.session.world : worldOf(Math.min(LEVELS.length, this.save.data.unlocked) - 1);
+    const pad = getComputedStyle($('stage'));
+    const [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(pad[`padding${k}`]));
+    const side = Math.max(left, right);
     const wideH = vh - 32;
-    const wide = (vw - wideH * (W / H)) / 2 >= 170;
-    let fh = wide ? wideH : Math.min(vh - 84 - 104, (vw - 20) * (H / W));
+    const wide = (vw - wideH * (W / H)) / 2 - side >= 170;
+    let fh = wide ? wideH : Math.min(vh - 84 - 104 - top - bottom, (vw - 20) * (H / W));
     const fw = Math.floor(fh * (W / H));
     fh = Math.floor(fh);
     const fx = Math.floor((vw - fw) / 2);
-    const fy = wide ? 16 : 84;
+    const fy = wide ? 16 : 84 + top;
     this.layout = { fx, fy, fw, fh };
-    document.body.className = wide ? 'wide' : 'tall';
+    document.body.classList.toggle('wide', wide);
+    document.body.classList.toggle('tall', !wide);
     for (const [k, v] of Object.entries(this.layout)) document.body.style.setProperty(`--${k}`, `${v}px`);
+
+    document.body.style.setProperty('--inset-x', `${side}px`);
 
     const scene = $('scene');
     scene.width = Math.round(vw * dpr);
@@ -302,7 +484,7 @@ class App {
     g.scale(dpr, dpr);
     paintScene(g, vw, vh, world);
     if (this.session) {
-      paintFrame(g, { x: fx, y: fy, w: fw, h: fh }, world);
+      paintFrame(g, { x: fx, y: fy, w: fw, h: fh }, world, ITEM[this.save.data.look.arena]);
       this.renderer.resize(fw, fh, dpr);
     }
     this.resizeTitle();
@@ -321,8 +503,11 @@ class App {
     this.last = now;
     if (this.title) {
       this.title.update(dt);
-      this.title.draw(this.save.data.paddle, this.save.data.trail);
+      this.title.draw(ITEM[this.save.data.look.paddle], ITEM[this.save.data.look.trail]);
     }
+    this.preview?.frame(dt);
+    // House bots play their weekly runs in the gaps while a menu is open.
+    if (this.state === 'menu' && now > 1500 && this.rivals.tick(weekIndex(this.save.today), 5) && this.screen === 'ranks' && !$('dialog').open) this.refresh();
     const { sim, renderer } = this;
     if (!sim) return;
     if (this.state === 'play' || this.state === 'result') {

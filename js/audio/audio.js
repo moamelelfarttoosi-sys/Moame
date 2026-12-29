@@ -8,6 +8,11 @@ const TRACKS = {
   2: { bpm: 118, root: 48, scale: 'dorian', chords: [0, 3, 10, 5], swing: 0.16 },
   3: { bpm: 96, root: 45, scale: 'dorian', chords: [0, 8, 3, 7], swing: 0.2 },
   4: { bpm: 126, root: 47, scale: 'phryg', chords: [0, 1, 0, 8], swing: 0 },
+  5: { bpm: 104, root: 53, scale: 'majorPent', chords: [0, 5, 9, 7], swing: 0.14 },
+  6: { bpm: 128, root: 45, scale: 'minorPent', chords: [0, 8, 3, 10], swing: 0 },
+  7: { bpm: 108, root: 50, scale: 'phryg', chords: [0, 1, 5, 0], swing: 0.18 },
+  8: { bpm: 90, root: 48, scale: 'dorian', chords: [0, 5, 10, 3], swing: 0 },
+  9: { bpm: 132, root: 52, scale: 'majorPent', chords: [0, 5, 7, 0], swing: 0.06 },
   boss: { bpm: 134, root: 45, scale: 'phryg', chords: [0, 0, 1, 5], swing: 0 },
 };
 const hz = m => 440 * 2 ** ((m - 69) / 12);
@@ -94,7 +99,7 @@ export class AudioEngine {
     const o = c.createOscillator();
     const g = c.createGain();
     o.type = type;
-    o.frequency.setValueAtTime(freq, t);
+    o.frequency.setValueAtTime(Math.min(freq, 16000), t); // long combos climb past hearing
     if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + attack);
@@ -158,7 +163,7 @@ export class AudioEngine {
   sound(name, e = {}) {
     if (!this.ctx || this.ctx.state !== 'running' || this.vol.sfx <= 0) return;
     const now = this.ctx.currentTime;
-    const gap = { break: 0.028, explode: 0.05, laser: 0.08, wall: 0.03, hit: 0.03, clink: 0.04, shard: 0.04 }[name] ?? 0.02;
+    const gap = { break: 0.028, explode: 0.05, laser: 0.08, wall: 0.03, hit: 0.03, clink: 0.04, shard: 0.04, pure: 0.1, crit: 0.06, arc: 0.06, snap: 0.2 }[name] ?? 0.02;
     if (now - (this.last[name] ?? -1) < gap) return;
     this.last[name] = now;
     const vary = 1 + (Math.random() - 0.5) * 0.03;
@@ -179,6 +184,15 @@ export class AudioEngine {
         this.noise(0.11, { freq: 2600 * vary, to: 1300, q: 0.8, gain: 0.13 });
       },
       clink: () => this.ping(1500 * vary, 0.06, 0.16),
+      pure: () => this.ping(this.note(7), 0.09, 0.2),
+      crit: () => { this.ping(this.note(7), 0.16, 0.3); this.tone(300, 0.12, { type: 'square', to: 900, gain: 0.05, lp: 3000 }); },
+      arc: () => { this.tone(1400 * vary, 0.14, { type: 'sawtooth', to: 260, gain: 0.07, lp: 4200 }); this.noise(0.12, { freq: 5200, q: 3, gain: 0.1 }); },
+      relic: () => run([0, 4, 7, 9], 0.06, 0.16, 0.5),
+      milestone: () => run([4, 7, 9], 0.09, 0.14, 0.4),
+      snap: () => { this.noise(0.25, { freq: 6000, to: 3000, q: 2, gain: 0.08 }); this.ping(this.note(8), 0.07, 0.3); },
+      claim: () => run([2, 5, 7], 0.05, 0.15, 0.35),
+      reveal: () => { this.noise(0.5, { type: 'lowpass', freq: 300, to: 5000, gain: 0.1 }); run([0, 4, 5, 7, 9, 12], 0.07, 0.15, 0.6); },
+      level: () => run([0, 2, 4, 7, 9, 11, 14], 0.075, 0.18, 0.7),
       explode: () => {
         this.noise(0.5, { type: 'lowpass', freq: 1800, to: 90, gain: 0.42 });
         this.tone(130, 0.42, { to: 36, gain: 0.42 });

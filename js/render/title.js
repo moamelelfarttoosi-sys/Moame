@@ -1,7 +1,6 @@
 // The main-menu picture: the game's name built from bricks, being knocked down
 // by a live ball and rebuilt. Moving the pointer over it moves the paddle.
 import { circleBox, bounce, clamp } from '../core/physics.js';
-import { PADDLES, TRAILS } from '../data/rewards.js';
 import { Sprites, shardTint } from './sprites.js';
 import { Particles } from './particles.js';
 import { drawBall, drawPaddle } from './renderer.js';
@@ -22,6 +21,7 @@ export class TitleWall {
     this.fx = new Particles();
     this.pointer = null;
     this.trail = [];
+    this.rally = 0; // hits in a row under the player's hand
   }
 
   resize(w, h, dpr) {
@@ -36,7 +36,7 @@ export class TitleWall {
     const ch = cw * RATIO;
     this.cw = cw;
     this.bricks = [];
-    const top = (w < 700 ? 56 : 18) + Math.max(0, h * 0.64 - 11 * ch - 56) * 0.35;
+    const top = 12 + Math.max(0, h * 0.64 - 11 * ch - 56) * 0.35;
     const line = (word, row, color) => {
       const cols = [...word].reduce((n, l) => n + FONT[l][0].length + 1, -1);
       let x = w / 2 - (cols * cw) / 2;
@@ -75,7 +75,10 @@ export class TitleWall {
         const a = clamp((b.x - p.x) / (p.w / 2), -1, 1) * 0.9 + (Math.random() - 0.5) * 0.3;
         b.vx = Math.sin(a) * speed;
         b.vy = -Math.cos(a) * speed;
+        if (this.pointer !== null) this.onRally?.(++this.rally);
+        else this.rally = 0;
       }
+      if (b.y > this.h + 30) this.rally = 0;
       if (b.y > this.h + 30) Object.assign(b, { x: p.x, y: p.y - 14, vx: speed * 0.3, vy: -speed });
       for (const k of this.bricks) {
         if (k.dead > 0) continue;
@@ -100,7 +103,7 @@ export class TitleWall {
     if (this.trail.length > 12) this.trail.shift();
   }
 
-  draw(paddle, trail) {
+  draw(paddle, skin) {
     if (!this.w) return;
     const { g } = this;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -114,7 +117,6 @@ export class TitleWall {
       g.drawImage(this.sprites.brick('clay', k.color, 1, 1, Math.round(w * 10) / 10, Math.round(h * 10) / 10), k.x - w / 2, y - h / 2, w, h);
     }
     g.globalAlpha = 1;
-    const skin = TRAILS.find(t => t.id === trail) ?? TRAILS[0];
     g.lineCap = 'round';
     this.trail.forEach(([x, y], i) => {
       if (!i) return;
@@ -129,7 +131,7 @@ export class TitleWall {
     g.globalAlpha = 1;
     drawBall(g, this.sprites, this.ball.x, this.ball.y, this.r, false, skin);
     const p = this.pad;
-    drawPaddle(g, p.x, p.y, p.w, p.h, PADDLES.find(s => s.id === paddle) ?? PADDLES[0]);
+    drawPaddle(g, p.x, p.y, p.w, p.h, paddle);
     this.fx.draw(g, false);
   }
 }

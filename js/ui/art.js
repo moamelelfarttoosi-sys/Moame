@@ -1,0 +1,307 @@
+// Everything the menus draw rather than write. A screen puts down
+// <canvas data-art="kind" data-id="..."> and paintArt fills it in.
+import { BRICKS, GLAZES, parseCode, expandRow } from '../data/bricks.js';
+import { POWERUPS } from '../data/powerups.js';
+import { ITEM } from '../data/items.js';
+import { EVENTS } from '../data/events.js';
+import { BOSS_ORDER } from '../game/boss.js';
+import { dailyFor } from '../game/session.js';
+import { CELL_W, CELL_H } from '../core/config.js';
+import { Sprites, drawIcon, roundRect } from '../render/sprites.js';
+import { Particles } from '../render/particles.js';
+import { drawBoss } from '../render/bosses.js';
+import { drawBall, drawPaddle } from '../render/renderer.js';
+import { paintScene, paintFrame } from '../render/scene.js';
+import { mix } from '../render/theme.js';
+
+const TAU = Math.PI * 2;
+const still = { x: 0, y: 0, hp: 1, hitT: 9, blinkT: 0, t: 1.2, look: 0, field: 0, open: true, lid: 0 };
+
+// A round portrait inside its frame. Without an avatar only the frame shows.
+export function drawPortrait(g, avatar, frame, x, y, size) {
+  const R = size / 2;
+  const r = R * 0.8;
+  g.save();
+  g.translate(x, y);
+  const [a, b] = frame.c;
+  if (frame.style === 'spike') {
+    g.fillStyle = b;
+    g.beginPath();
+    for (let i = 0; i < 32; i++) g.lineTo(Math.cos((i / 32) * TAU) * (i % 2 ? R * 0.84 : R), Math.sin((i / 32) * TAU) * (i % 2 ? R * 0.84 : R));
+    g.fill();
+  }
+  g.beginPath();
+  g.arc(0, 0, R * 0.92, 0, TAU);
+  g.fillStyle = b;
+  g.fill();
+  g.beginPath();
+  g.arc(0, -R * 0.02, R * 0.88, 0, TAU);
+  g.fillStyle = frame.style === 'beads' || frame.style === 'dash' ? mix(b, '#14040a', 0.35) : a;
+  g.fill();
+  if (frame.style === 'beads' || frame.style === 'dash') {
+    const n = frame.style === 'beads' ? 14 : 22;
+    g.fillStyle = a;
+    for (let i = 0; i < n; i++) {
+      g.save();
+      g.rotate((i / n) * TAU);
+      g.beginPath();
+      if (frame.style === 'beads') g.arc(R * 0.87, 0, R * 0.085, 0, TAU);
+      else g.ellipse(R * 0.87, 0, R * 0.05, R * 0.13, 0.6, 0, TAU);
+      g.fill();
+      g.restore();
+    }
+  }
+  g.beginPath();
+  g.arc(0, 0, r, 0, TAU);
+  g.fillStyle = avatar?.bg ?? '#35101d';
+  g.fill();
+  if (avatar) {
+    g.clip();
+    g.beginPath();
+    g.arc(-r * 0.3, -r * 0.5, r * 1.1, 0, TAU);
+    g.fillStyle = 'rgba(255,255,255,.08)';
+    g.fill();
+    const [kind, id] = avatar.art.split(':');
+    if (kind === 'boss') {
+      g.translate(0, r * 0.2);
+      g.scale(r / 118, r / 118);
+      drawBoss(g, { ...still, id });
+    } else drawIcon(g, kind, r * 0.56, '#fff1d9');
+  }
+  g.restore();
+}
+
+const sheet = new Sprites();
+const ART = {
+  // Little dioramas for the mode cards.
+  mode(g, id, w, h) {
+    const wall = (x, y, cols, rows, size = 30) => {
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if ((r * 5 + c * 3) % 7 !== 6 || rows < 3) g.drawImage(sheet.brick('clay', (r + 1) % 6, 1, 1, 53, 25), x + c * (size + 2), y + r * (size * 0.5 + 2), size, size * 0.48);
+    };
+    const arc = (pts, t) => {
+      g.setLineDash([2, 9]);
+      g.lineCap = 'round';
+      g.lineWidth = 4;
+      g.strokeStyle = 'rgba(255,241,217,.75)';
+      g.beginPath();
+      pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y));
+      g.stroke();
+      g.setLineDash([]);
+      drawBall(g, sheet, ...pts[pts.length - 1], 8, false, ITEM[t]);
+    };
+    ({
+      classic() { wall(30, 6, 6, 3); arc([[125, 100], [206, 74], [150, 62]], 'ember'); drawPaddle(g, 125, 110, 76, 13, ITEM.cream); },
+      endless() {
+        wall(14, 0, 7, 4);
+        g.fillStyle = '#fff1d9';
+        for (const x of [70, 125, 180]) { g.beginPath(); g.moveTo(x - 9, 76); g.lineTo(x + 9, 76); g.lineTo(x, 90); g.fill(); }
+        g.setLineDash([12, 8]);
+        g.lineWidth = 4;
+        g.strokeStyle = '#ffb08a';
+        g.beginPath();
+        g.moveTo(10, 106);
+        g.lineTo(w - 10, 106);
+        g.stroke();
+        g.setLineDash([]);
+      },
+      challenge() {
+        [[46, '#fff1d9'], [34, '#e5482d'], [22, '#fff1d9'], [10, '#e5482d']].forEach(([r, c]) => { g.beginPath(); g.arc(150, 58, r, 0, 7); g.fillStyle = c; g.fill(); });
+        arc([[24, 104], [70, 30], [148, 58]], 'ember');
+      },
+      time() {
+        g.fillStyle = '#451022';
+        g.fillRect(113, 2, 24, 14);
+        [[52, '#451022'], [44, '#fff1d9']].forEach(([r, c]) => { g.beginPath(); g.arc(125, 64, r, 0, 7); g.fillStyle = c; g.fill(); });
+        g.beginPath();
+        g.moveTo(125, 64);
+        g.arc(125, 64, 38, -Math.PI / 2, 2.2);
+        g.fillStyle = '#e5482d';
+        g.fill();
+        g.lineWidth = 6;
+        g.lineCap = 'round';
+        g.strokeStyle = '#451022';
+        g.beginPath();
+        g.moveTo(125, 34);
+        g.lineTo(125, 64);
+        g.lineTo(125 + Math.cos(2.2) * 26, 64 + Math.sin(2.2) * 26);
+        g.stroke();
+      },
+      boss() { g.translate(0, -16); ART.boss(g, 'kiln', w, h + 14); },
+      lab() {
+        for (let i = 4; i > 0; i--) { g.beginPath(); g.ellipse(125, 60, i * 26, i * 13, -0.3, 0, 7); g.lineWidth = 3; g.strokeStyle = `rgba(255,241,217,${0.75 - i * 0.14})`; g.stroke(); }
+        g.beginPath();
+        g.arc(125, 60, 15, 0, 7);
+        g.fillStyle = '#1c050d';
+        g.fill();
+        [[34, 20, -0.5], [196, 14, 0.4], [206, 86, 0.9], [26, 82, 0.3]].forEach(([x, y, a], i) => { g.save(); g.translate(x, y); g.rotate(a); g.drawImage(sheet.brick('clay', [1, 3, 0, 4][i], 1, 1, 53, 25), -17, -8, 34, 16); g.restore(); });
+        drawBall(g, sheet, 178, 40, 8, false, ITEM.mint);
+      },
+    })[id]();
+  },
+  icon(g, id, w, h) {
+    roundRect(g, 0, 0, w, h, 7);
+    g.fillStyle = POWERUPS[id].color;
+    g.fill();
+    g.translate(w / 2, h / 2);
+    drawIcon(g, id, w * 0.3, id === 'stoke' || id === 'blast' ? '#3a1216' : '#fff6e6');
+  },
+  brick(g, id, w, h) {
+    g.drawImage(sheet.brick(id, 0, BRICKS[id].hp, BRICKS[id].hp, 53, 25), 0, 0, w, h - 3);
+  },
+  power(g, id, w, h) {
+    g.drawImage(sheet.capsule(id, POWERUPS[id]), 0, 0, w, h);
+  },
+  boss(g, id, w, h, look = 0) {
+    g.translate(w / 2, h / 2 + 18);
+    g.scale(0.78, 0.78);
+    drawBoss(g, { id, x: 0, y: 0, hp: 1, hitT: 9, blinkT: 0, t: 1.2, look, field: 0, open: true, lid: 0 });
+  },
+  shadow(g, id, w, h) {
+    ART.boss(g, id, w, h);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = '#1c050d';
+    g.fillRect(0, 0, 4000, 4000);
+  },
+  gauntlet(g, _, w, h) {
+    BOSS_ORDER.forEach((id, i) => {
+      g.save();
+      g.translate(w * [0.2, 0.5, 0.8, 0.33, 0.67][i], h * [0.36, 0.3, 0.36, 0.76, 0.76][i]);
+      g.scale(0.34, 0.34);
+      drawBoss(g, { id, x: 0, y: 0, hp: 1, hitT: 9, blinkT: 0, t: i, look: 0, field: 0, open: true, lid: 0 });
+      g.restore();
+    });
+  },
+  // One cosmetic, at any size.
+  item(g, id, w, h) {
+    const it = ITEM[id];
+    ({
+      paddle() { drawPaddle(g, w / 2, h / 2, Math.min(w - 16, 104), 20, it); },
+      trail() {
+        const n = 24;
+        const x0 = w / 2 - 46;
+        for (let i = 0; i < n; i++) {
+          g.globalAlpha = (i / n) * 0.8;
+          g.fillStyle = it.b === 'prism' ? GLAZES[Math.floor(i / 4)] : it.b;
+          g.beginPath();
+          g.arc(x0 + i * 3, h / 2 + Math.sin(i / 5) * 7, 2 + (i / n) * 7, 0, 7);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+        drawBall(g, sheet, x0 + 74, h / 2 + Math.sin(n / 5) * 7, 10, false, it);
+      },
+      effect() {
+        const fx = new Particles();
+        fx.burst(it.style, { x: w / 2, y: h / 2 + 4, w: 46, h: 20 }, ['#e5482d', '#c4683f', '#ff8f6b'], 0.7);
+        for (let i = 0; i < 8; i++) fx.update(0.016);
+        fx.draw(g, false);
+      },
+      arena() {
+        const s = Math.min(1, (h - 12) / 60);
+        paintFrame(g, { x: w / 2 - 42 * s, y: 6, w: 84 * s, h: h - 14 }, 0, it);
+      },
+      avatar() { drawPortrait(g, it, ITEM['f-plain'], w / 2, h / 2, Math.min(w, h) - 4); },
+      frame() { drawPortrait(g, null, it, w / 2, h / 2, Math.min(w, h) - 4); },
+      title() {
+        const y = h / 2;
+        g.fillStyle = '#8a2f42';
+        g.beginPath();
+        for (const [x, yy] of [[4, y - 15], [w - 4, y - 15], [w - 12, y], [w - 4, y + 15], [4, y + 15], [12, y]]) g.lineTo(x, yy);
+        g.fill();
+        g.fillStyle = '#fff1d9';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = '700 14px Outfit, sans-serif';
+        const fit = Math.min(1, (w - 30) / g.measureText(it.name).width);
+        g.translate(w / 2, y + 1);
+        g.scale(fit, fit);
+        g.fillText(it.name, 0, 0);
+      },
+    })[it.kind]();
+  },
+  // id is "avatar/frame"
+  portrait(g, id, w, h) {
+    const [a, f] = id.split('/');
+    drawPortrait(g, ITEM[a], ITEM[f], w / 2, h / 2, Math.min(w, h));
+  },
+  // A pot on the reward shelf: "glaze/state"
+  pot(g, id, w, h) {
+    const [i, state] = id.split('/');
+    const c = [...GLAZES, '#f2c14e'][+i];
+    const x = w / 2;
+    const s = h / 60;
+    const body = () => {
+      g.beginPath();
+      g.moveTo(x - 9 * s, 6 * s);
+      g.bezierCurveTo(x - (20 + (i % 3) * 4) * s, 20 * s, x - (24 - (i % 2) * 6) * s, 44 * s, x - 11 * s, 58 * s);
+      g.lineTo(x + 11 * s, 58 * s);
+      g.bezierCurveTo(x + (24 - (i % 2) * 6) * s, 44 * s, x + (20 + (i % 3) * 4) * s, 20 * s, x + 9 * s, 6 * s);
+      g.closePath();
+    };
+    if (state === 'done') {
+      body();
+      g.setLineDash([4, 4]);
+      g.lineWidth = 2;
+      g.strokeStyle = 'rgba(255,241,217,.5)';
+      g.stroke();
+      return;
+    }
+    body();
+    g.fillStyle = c;
+    g.fill();
+    g.save();
+    g.clip();
+    g.fillStyle = 'rgba(28,5,13,.28)';
+    g.fillRect(x + 6 * s, 0, 30 * s, 60 * s);
+    g.fillStyle = 'rgba(255,255,255,.4)';
+    g.fillRect(x - 13 * s, 16 * s, 4 * s, 26 * s);
+    g.fillStyle = 'rgba(255,241,217,.55)';
+    g.fillRect(0, (24 + (i % 3) * 5) * s, w, 3 * s);
+    g.restore();
+    roundRect(g, x - 12 * s, 2 * s, 24 * s, 6 * s, 3 * s);
+    g.fillStyle = mix(c, '#14040a', 0.3);
+    g.fill();
+  },
+  // A strip of one world's scenery with an event's own bricks in front.
+  banner(g, id, w, h) {
+    const e = EVENTS.find(x => x.id === id);
+    paintScene(g, w, h, e.world);
+    const row = { frost: ['ice', 'clay4', 'ice', 'clay3', 'ice'], neon: ['energy', 'clay5', 'energy', 'clay2', 'energy'], hunt: ['chest', 'clay1', 'stone', 'chest', 'clay0'], cosmic: ['phase', 'clay4', 'phase', 'clay5', 'phase'], cup: ['clay0', 'clay1', 'clay2', 'clay1', 'clay0'] }[id];
+    const s = Math.max(0.8, Math.min(1.5, h / 170));
+    g.translate(w - 66 * s * 2.6, h * 0.46);
+    g.rotate(-0.1);
+    [[0, 0], [1, 0], [0.5, 1], [1.5, 1], [1, 2]].forEach(([c, r], i) => {
+      const [, type, color] = row[i].match(/^([a-z]+)(\d?)$/);
+      g.drawImage(sheet.brick(type, +color || 0, BRICKS[type].hp, BRICKS[type].hp, 60, 29), c * 63 * s, r * 32 * s - 32 * s, 60 * s, 29 * s);
+    });
+    drawBall(g, sheet, -34 * s, 34 * s, 10 * s, false, ITEM[e.track[1].item]);
+  },
+  board(g, key, w, h) {
+    const { rows } = dailyFor(key);
+    const s = Math.min(w / (12 * CELL_W), h / (rows.length * CELL_H));
+    g.translate((w - 12 * CELL_W * s) / 2, (h - rows.length * CELL_H * s) / 2);
+    g.scale(s, s);
+    rows.forEach((row, r) => [...expandRow(row)].forEach((ch, c) => {
+      const p = parseCode(ch);
+      if (p && p.type !== 'hidden') g.drawImage(sheet.brick(p.type, p.color, BRICKS[p.type].hp, BRICKS[p.type].hp, 53, 25), c * CELL_W, r * CELL_H, 53, 25);
+    }));
+  },
+};
+
+export function paintArt(root) {
+  const k = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  sheet.setScale(k * 1.5);
+  for (const c of root.querySelectorAll('canvas[data-art]')) {
+    const box = c.dataset.fit === undefined ? null : c.getBoundingClientRect();
+    const w = box ? Math.round(box.width) : +c.getAttribute('width');
+    const h = box ? Math.round(box.height) : +c.getAttribute('height');
+    if (!w || !h) continue;
+    c.width = w * k;
+    c.height = h * k;
+    const g = c.getContext('2d');
+    g.scale(k, k);
+    const { art: kind, id } = c.dataset;
+    c.removeAttribute('data-art');
+    ART[kind](g, id, w, h);
+  }
+}

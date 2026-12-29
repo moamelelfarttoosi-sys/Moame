@@ -11,6 +11,7 @@ export const POWERUPS = {
   magnet: { name: 'Magnet', about: 'Pulls drops and falling balls to you', weight: 7, time: 14, color: '#cc5288' },
   stoke: { name: 'Stoke', about: 'Adds 35 heat', weight: 6, time: 0, color: '#f2a71b' },
   life: { name: 'Extra life', about: 'One more life', weight: 2, time: 0, color: '#e5482d' },
+  clock: { name: 'Clock', about: 'Eight more seconds, in timed runs', weight: 14, time: 0, color: '#3c70d6' },
   shrink: { name: 'Shrink', about: 'A shorter paddle. Dodge it', weight: 5, time: 9, bad: true, color: '#3a2a30' },
   rush: { name: 'Rush', about: 'A faster ball. Dodge it', weight: 5, time: 8, bad: true, color: '#3a2a30' },
 };

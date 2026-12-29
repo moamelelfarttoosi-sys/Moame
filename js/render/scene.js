@@ -116,7 +116,93 @@ function furnace(g, x, base, w, h, color, light) {
   }
 }
 
-const MOTIF = [bottleKiln, iceberg, magnet, lampHouse, furnace];
+function snowFir(g, x, base, w, h, color) {
+  g.fillStyle = mix(color, '#14040a', 0.35);
+  g.fillRect(x - w * 0.05, base - h * 0.2, w * 0.1, h * 0.2);
+  for (let i = 0; i < 3; i++) {
+    const y = base - h * (0.12 + i * 0.26);
+    const s = w * (0.44 - i * 0.1);
+    const tier = k => {
+      g.beginPath();
+      g.moveTo(x - s * k, y - h * 0.4 * (1 - k));
+      g.quadraticCurveTo(x - s * 0.3 * k, y - h * 0.14, x, y - h * 0.4);
+      g.quadraticCurveTo(x + s * 0.3 * k, y - h * 0.14, x + s * k, y - h * 0.4 * (1 - k));
+      g.fill();
+    };
+    g.fillStyle = color;
+    tier(1);
+    g.fillStyle = 'rgba(255,255,255,.5)';
+    tier(0.4);
+  }
+}
+
+function signTower(g, x, base, w, h, color, light) {
+  g.fillStyle = color;
+  g.fillRect(x - w * 0.36, base - h, w * 0.72, h);
+  g.fillRect(x - w * 0.02, base - h * 1.18, w * 0.04, h * 0.2);
+  g.fillStyle = light;
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) if ((r * 5 + c * 3 + Math.round(x)) % 4 === 0) g.fillRect(x - w * 0.28 + c * w * 0.15, base - h * 0.92 + r * h * 0.14, w * 0.08, h * 0.05);
+  g.strokeStyle = Math.round(x) % 2 ? '#ff3f8e' : light;
+  g.lineWidth = w * 0.035;
+  g.beginPath();
+  g.roundRect(x + w * 0.24, base - h * 0.8, w * 0.2, h * 0.42, w * 0.05);
+  g.stroke();
+}
+
+function stepTemple(g, x, base, w, h, color, light, lit) {
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = mix(color, '#14040a', i % 2 ? 0.12 : 0);
+    const s = w * (0.62 - i * 0.11);
+    g.fillRect(x - s, base - (h * (i + 1)) / 7, s * 2, h / 7 + 1);
+  }
+  g.fillStyle = color;
+  g.fillRect(x - w * 0.14, base - h * 0.88, w * 0.28, h * 0.2);
+  if (!lit) return;
+  g.fillStyle = light;
+  g.fillRect(x - w * 0.045, base - h * 0.84, w * 0.09, h * 0.13);
+}
+
+function observatory(g, x, base, w, h, color, light) {
+  g.fillStyle = color;
+  g.fillRect(x - w * 0.34, base - h * 0.46, w * 0.68, h * 0.46);
+  g.beginPath();
+  g.arc(x, base - h * 0.46, w * 0.38, Math.PI, 0);
+  g.fill();
+  g.save();
+  g.translate(x, base - h * 0.52);
+  g.rotate(-0.7);
+  g.fillRect(0, -w * 0.07, w * 0.62, w * 0.14);
+  g.fillStyle = light;
+  g.fillRect(w * 0.58, -w * 0.08, w * 0.05, w * 0.16);
+  g.restore();
+  g.fillStyle = light;
+  for (const i of [-0.2, 0, 0.2]) g.fillRect(x + i * w - w * 0.03, base - h * 0.3, w * 0.06, h * 0.12);
+}
+
+function grandstand(g, x, base, w, h, color, light) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(x - w * 0.6, base);
+  g.lineTo(x - w * 0.6, base - h * 0.3);
+  g.lineTo(x + w * 0.5, base - h * 0.62);
+  g.lineTo(x + w * 0.6, base);
+  g.fill();
+  g.fillStyle = light;
+  for (let i = 0; i < 9; i++) g.fillRect(x - w * 0.5 + i * w * 0.115, base - h * (0.24 + i * 0.03), w * 0.035, h * 0.035);
+  for (const [i, c] of [[-0.3, '#f2c14e'], [0.2, light]]) {
+    const y = base - h * (0.95 + i * 0.2);
+    g.fillStyle = color;
+    g.fillRect(x + i * w, y, w * 0.025, h * 0.62);
+    g.fillStyle = c;
+    g.beginPath();
+    g.moveTo(x + i * w, y);
+    g.lineTo(x + i * w + w * 0.24, y + h * 0.07);
+    g.lineTo(x + i * w, y + h * 0.14);
+    g.fill();
+  }
+}
+
+const MOTIF = [bottleKiln, iceberg, magnet, lampHouse, furnace, snowFir, signTower, stepTemple, observatory, grandstand];
 
 export function paintScene(g, w, h, world) {
   const t = THEMES[world];
@@ -141,12 +227,12 @@ export function paintScene(g, w, h, world) {
   g.arc(sx, sy, sr, 0, 6.283);
   g.fillStyle = t.sun;
   g.fill();
-  if (world === 3) {
+  if (world === 3 || t.stars) {
     for (let i = 0; i < 90; i++) {
       g.fillStyle = rgba('#ffffff', rng.range(0.2, 0.8));
       g.fillRect(rng.range(0, w), rng.range(0, h * 0.6), 2, 2);
     }
-    for (const [x, y, r] of [[-0.3, -0.2, 0.2], [0.3, 0.3, 0.14], [0.2, -0.4, 0.1]]) {
+    if (world === 3) for (const [x, y, r] of [[-0.3, -0.2, 0.2], [0.3, 0.3, 0.14], [0.2, -0.4, 0.1]]) {
       g.beginPath();
       g.arc(sx + x * sr, sy + y * sr, r * sr, 0, 6.283);
       g.fillStyle = rgba('#c9b98a', 0.5);
@@ -185,9 +271,11 @@ export function paintScene(g, w, h, world) {
   });
 }
 
-// Glazed frame around the playfield, on the same canvas as the scene.
-export function paintFrame(g, r, world) {
-  const t = THEMES[world];
+// Glazed frame around the playfield, on the same canvas as the scene. An arena
+// cosmetic recolours it; the silhouettes always belong to the world.
+export function paintFrame(g, r, world, arena = {}) {
+  const t = { ...THEMES[world], ...(arena.frame ? { frame: arena.frame } : {}) };
+  const ground = arena.f ?? [mix(t.field, t.layers[1], 0.5), t.field];
   const b = Math.max(6, r.w * 0.016);
   g.fillStyle = 'rgba(12,2,6,.35)';
   g.beginPath();
@@ -207,8 +295,8 @@ export function paintFrame(g, r, world) {
   g.roundRect(r.x - b * 0.7, r.y - b * 0.7, r.w + b * 1.4, r.h + b * 1.2, b);
   g.stroke();
   const f = g.createLinearGradient(0, r.y, 0, r.y + r.h);
-  f.addColorStop(0, mix(t.field, t.layers[1], 0.5));
-  f.addColorStop(1, t.field);
+  f.addColorStop(0, ground[0]);
+  f.addColorStop(1, ground[1]);
   g.fillStyle = f;
   g.fillRect(r.x, r.y, r.w, r.h);
   // Faint silhouettes inside the field keep it part of the world.
@@ -217,7 +305,7 @@ export function paintFrame(g, r, world) {
   g.rect(r.x, r.y, r.w, r.h);
   g.clip();
   for (const [x, s] of [[0.18, 0.5], [0.55, 0.75], [0.9, 0.45]]) {
-    MOTIF[world](g, r.x + r.w * x, r.y + r.h + 4, r.w * s * 0.7, r.w * s, mix(t.field, t.layers[1], 0.32), rgba(t.light, 0.1), true);
+    MOTIF[world](g, r.x + r.w * x, r.y + r.h + 4, r.w * s * 0.7, r.w * s, mix(ground[1], arena.f ? ground[0] : t.layers[1], arena.f ? 0.7 : 0.32), rgba(t.light, 0.1), true);
   }
   g.restore();
 }

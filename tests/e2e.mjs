@@ -17,6 +17,7 @@ const problems = [];
 async function open(w, h, opts = {}, save) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...opts });
   const p = await ctx.newPage();
+  p.setDefaultTimeout(8000);
   p.on('console', m => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
   p.on('pageerror', e => problems.push(e.stack));
   await p.goto(URL_);
@@ -27,7 +28,14 @@ async function open(w, h, opts = {}, save) {
   await p.waitForFunction(() => window.brickmania?.title?.w);
   return p;
 }
-const RICH = { unlocked: 40, bosses: { mason: 1, rime: 1, lodestar: 1, watch: 1, kiln: 1 }, done: { 'm-sweep': 1, 'm-hands': 1, 'm-thrift': 1, 'm-streak': 1, 'm-glint': 1, 'm-narrow': 1 }, shards: 5000 };
+const SCREENS = ['home', 'modes', 'stages', 'missions', 'bosses', 'lab', 'daily', 'events', 'ranks', 'duels', 'records', 'profile', 'achievements', 'collection', 'stats', 'settings', 'guide'];
+// Everything open and something to claim everywhere.
+const RICH = {
+  v: 2, xp: 9000, name: 'Wide Name Fourt', stats: { secrets: 9, bricks: 4000, runs: 40, bestScore: 1234567 }, secrets: { potter: 1, kiln: 1 }, tele: { runs: { classic: 9, c4: 4 }, wins: { classic: 5, c4: 1 }, time: { classic: 900 }, score: { classic: 90000 }, powers: { split: 5 } },
+  events: Object.fromEntries(['frost', 'neon', 'hunt', 'cosmic', 'cup'].map(id => [id, { xp: 1500, p: { win: 9, relic: 20 }, stages: { 0: 3, 1: 2, 2: 1, 3: 1 } }])),
+ unlocked: 40, bosses: { mason: 1, rime: 1, lodestar: 1, watch: 1, kiln: 1 },
+  done: { 'm-sweep': 1, 'm-hands': 1, 'm-thrift': 1, 'm-streak': 1, 'm-glint': 1, 'm-narrow': 1 }, shards: 5000,
+};
 const A = (p, fn, arg) => p.evaluate(fn, arg);
 const state = p => A(p, () => ({ state: brickmania.state, screen: brickmania.screen, spec: brickmania.session?.spec }));
 const click = async (p, sel) => { await p.locator(sel).first().click(); await p.waitForTimeout(40); };
@@ -41,25 +49,186 @@ const tests = {
   async 'every menu button does something'() {
     const p = await open(1100, 800, {}, RICH);
     let pressed = 0;
-    for (const screen of ['home', 'modes', 'stages', 'missions', 'bosses', 'lab', 'daily', 'achievements', 'workshop', 'stats', 'settings', 'guide']) {
-      await A(p, s => brickmania.go(s), screen);
+    const look = () => A(p, () => ['screen', 'head', 'dialog', 'toasts'].map(id => document.getElementById(id).innerHTML).join() + brickmania.screen + brickmania.state + !!document.fullscreenElement + document.getElementById('dialog').open);
+    const press = async (within, i, where) => {
+      const b = p.locator(`${within} button`).nth(i);
+      if (await b.evaluate(e => e.disabled || e.matches('[aria-selected=true], [aria-pressed=true], [aria-current]'))) return;
+      const label = `${where}: ${await b.evaluate(e => e.ariaLabel || e.textContent)}`;
+      const before = await look();
+      await b.click();
+      await p.waitForTimeout(label.includes('Toggle') ? 250 : 15);
+      assert.notEqual(await look(), before, `no effect: ${label}`);
+      pressed++;
+    };
+    const back = (s, extra) => A(p, ([n, x]) => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      if (brickmania.state !== 'menu') brickmania.quit();
+      document.getElementById('toasts').innerHTML = '';
+      brickmania.go(n, x);
+    }, [s, extra]);
+    for (const screen of SCREENS) {
+      await back(screen);
       const n = await p.locator('#screen button').count();
-      for (let i = 0; i < n; i++) {
-        const b = p.locator('#screen button').nth(i);
-        if (await b.isDisabled()) continue;
-        const label = `${screen}: ${await b.evaluate(e => e.ariaLabel || e.textContent)}`;
-        if (label.includes('Reset')) continue; // has its own test
-        const before = await A(p, () => brickmania.screen + brickmania.state + document.getElementById('screen').innerHTML + !!document.fullscreenElement);
-        await b.click();
-        await p.waitForTimeout(label.includes('Toggle') ? 250 : 15);
-        const after = await A(p, () => brickmania.screen + brickmania.state + document.getElementById('screen').innerHTML + !!document.fullscreenElement + document.getElementById('toasts').childElementCount);
-        assert.notEqual(after.slice(0, -1), label.includes('Toggle') ? '' : before, `no effect: ${label}`);
-        pressed++;
-        await A(p, s => { if (document.fullscreenElement) document.exitFullscreen(); if (brickmania.session) brickmania.quit(); if (brickmania.screen !== s) brickmania.go(s); }, screen);
+      for (let i = 0; i < n && i < await p.locator('#screen button').count(); i++) {
+        await press('#screen', i, screen);
+        await back(screen);
       }
     }
-    assert.ok(pressed > 90, `only ${pressed} buttons`);
+    for (let i = 0; i < await p.locator('#head button').count(); i++) { await press('#head', i, 'header'); await back('guide'); }
+    const dialogs = [['alerts', () => brickmania.acts.alerts.call(brickmania)], ['rename', () => brickmania.open('rename')], ['reset', () => brickmania.open('reset')], ['backup', () => brickmania.acts.backup.call(brickmania)], ['item', () => brickmania.open('item', { id: 'e-dust' })], ['duel', () => brickmania.open('duel', { duel: { mode: 'duel', base: { mode: 'time', seed: 4 }, score: 900, name: 'Ada' }, title: 'Time attack' })]];
+    for (const [name, show] of dialogs) {
+      await back('home');
+      await A(p, show);
+      const n = await p.locator('#dialog button').count();
+      for (let i = 0; i < n; i++) {
+        if (!await p.locator('#dialog[open]').count()) await A(p, show);
+        if (i < await p.locator('#dialog button').count()) await press('#dialog', i, name);
+        await back('home');
+        await A(p, show);
+      }
+    }
+    assert.ok(pressed > 150, `only ${pressed} buttons`);
     return `${pressed} buttons`;
+  },
+
+  async 'claims: task, shelf, mission, track and tier each pay once'() {
+    const p = await open(1000, 800, {}, RICH);
+    await A(p, () => { const { list } = brickmania.save.quests(); for (const q of list) brickmania.save.data.quests.p[q.id] = q.n; brickmania.go('home'); });
+    const d = () => A(p, () => ({ shards: brickmania.save.data.shards, shown: +document.querySelector('.head-side .purse').textContent.replace(/\D/g, '') }));
+    let last = (await d()).shards;
+    const step = async (sel, pays = true) => {
+      await click(p, sel);
+      const now = await d();
+      assert.equal(now.shown, now.shards, 'the header shows the new total');
+      if (pays) assert.ok(now.shards > last, sel);
+      last = now.shards;
+      if (await p.locator('#dialog[open]').count()) await click(p, '#dialog [data-act=close]');
+      assert.equal(await p.locator(sel).count(), 0, `${sel} is gone`);
+    };
+    for (const q of await A(p, () => brickmania.save.quests().list.map(x => x.id))) await step(`[data-claim="quest:${q}"]`);
+    await step('[data-claim="quest:all"]');
+    await step('[data-claim=day]');
+    await click(p, '#head [data-go=events]');
+    await step('[data-claim="mission:win"]', false);
+    await step('[data-claim="track:0"]');
+    await step('[data-claim="track:7"]', false);
+    await A(p, () => { const s = brickmania.save; const w = Math.floor((Date.now() - new Date(2026, 0, 5)) / 6048e5); s.data.weeks[w] = 5; brickmania.go('ranks'); });
+    await p.waitForSelector('[data-claim="tier:enter"]');
+    await step('[data-claim="tier:enter"]');
+    await p.reload();
+    await p.waitForFunction(() => window.brickmania?.title?.w);
+    assert.equal((await d()).shards, last, 'claims are saved');
+  },
+
+  async 'competition: bots post scores, then your run is ranked'() {
+    const p = await open(1000, 800);
+    await click(p, '#head [data-go=ranks]');
+    await p.waitForFunction(() => document.querySelectorAll('.board li').length >= 5 && !document.querySelector('.board .bone'), null, { timeout: 60000 });
+    await click(p, '#screen .go');
+    assert.equal((await state(p)).spec.mode, 'weekly');
+    await A(p, () => { brickmania.act(); const m = brickmania.sim; m.stats.bricks = 999; m.stats.maxCombo = 999; m.lives = 1; m.state = 'lost'; });
+    await p.waitForSelector('.result', { timeout: 6000 });
+    await click(p, '[data-act=quit]');
+    assert.equal((await state(p)).screen, 'ranks', 'leaving returns to where the run began');
+  },
+
+  async 'duel: a shared code gives the same wall and names the winner'() {
+    const p = await open(1000, 800);
+    await A(p, () => { brickmania.save.data.name = 'Ada'; brickmania.start({ mode: 'time' }); brickmania.act(); brickmania.sim.score = 1500; brickmania.sim.timeLeft = 0.01; });
+    const wall = () => A(p, () => brickmania.sim.bricks.map(b => b.type + b.x + b.y).join());
+    const first = await A(p, () => brickmania.session.cfg.seed);
+    const bricks = await wall();
+    await p.waitForSelector('.result', { timeout: 6000 });
+    await click(p, '[data-act=share]');
+    const code = await p.locator('#s-code').inputValue();
+    assert.ok(await p.locator('#dialog img').evaluate(i => i.naturalWidth === 1200 && i.src.length > 20000), 'the picture is drawn');
+    await click(p, '#dialog [data-act=close]');
+    await click(p, '[data-act=quit]');
+    await click(p, '#head [data-go=ranks]');
+    await click(p, '[data-go=duels]');
+    await p.locator('form[data-form=duel] input').fill('BM-nope');
+    await p.keyboard.press('Enter');
+    assert.match(await p.locator('#code-note').textContent(), /does not work/);
+    await p.locator('form[data-form=duel] input').fill(code);
+    await p.keyboard.press('Enter');
+    await click(p, '#dialog .go');
+    assert.equal(await A(p, () => brickmania.session.cfg.seed), first);
+    assert.equal(await wall(), bricks);
+    await A(p, () => { brickmania.act(); brickmania.sim.score = 9000; brickmania.sim.timeLeft = 0.01; });
+    await p.waitForSelector('text=Duel won', { timeout: 6000 });
+  },
+
+  async 'secrets, dialogs and the keyboard'() {
+    const p = await open(1000, 800);
+    for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight']) await p.keyboard.press(k);
+    await p.waitForSelector('#dialog[open]');
+    assert.ok(await A(p, () => brickmania.save.data.owned['t-ghost']));
+    await p.keyboard.press('Escape');
+    assert.deepEqual([await p.locator('#dialog[open]').count(), (await state(p)).screen], [0, 'home'], 'Escape closes only the dialog');
+    await A(p, () => brickmania.title.onRally(10));
+    assert.ok(await A(p, () => brickmania.save.data.secrets.kiln && document.getElementById('dialog').open));
+    await p.mouse.click(4, 400);
+    assert.equal(await p.locator('#dialog[open]').count(), 0, 'a click outside closes it');
+    await click(p, '.plate');
+    await click(p, '[data-act=rename]');
+    await p.keyboard.type('Pa <i>p');
+    await p.keyboard.press('Enter');
+    assert.equal(await A(p, () => brickmania.save.data.name), 'Pa ip');
+    assert.match(await p.locator('.plate').textContent(), /Pa ip/);
+    await p.keyboard.press('Escape');
+    assert.equal((await state(p)).screen, 'home');
+    // Every control on each page can be reached and shows where the focus is.
+    for (const s of ['home', 'collection', 'settings']) {
+      await A(p, n => brickmania.go(n), s);
+      await p.waitForTimeout(90);
+      const want = await p.locator('button:visible:enabled, input:visible').count();
+      const seen = new Set();
+      for (let i = 0; i < want + 8; i++) {
+        await p.keyboard.press('Tab');
+        const [id, ring] = await A(p, () => { const e = document.activeElement; const all = [...document.querySelectorAll('button, input')]; return [all.indexOf(e), getComputedStyle(e).outlineStyle]; });
+        if (id >= 0) { seen.add(id); assert.equal(ring, 'solid', `${s} focus ring`); }
+      }
+      assert.equal(seen.size, want, `${s}: reachable by Tab`);
+    }
+  },
+
+  async 'text is readable and touch targets are large enough'() {
+    const p = await open(390, 844, { hasTouch: true }, RICH);
+    const bad = [];
+    for (const s of SCREENS) {
+      await A(p, n => brickmania.go(n), s);
+      bad.push(...(await A(p, () => {
+        const out = [];
+        const rgb = c => (c.match(/[\d.]+/g) ?? [0, 0, 0, 0]).map(Number);
+        const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const behind = e => { // solid colour under an element, blending see-through layers
+          const layers = [];
+          for (let n = e; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); const a = c[3] ?? 1; if (a > 0) layers.push([c, a]); if (a >= 1) break; }
+          let base = [42, 9, 20];
+          for (const [c, a] of layers.reverse()) base = base.map((v, i) => v * (1 - a) + c[i] * a);
+          return base;
+        };
+        for (const e of document.querySelectorAll('#screen *, #head *')) {
+          if (!e.checkVisibility()) continue;
+          const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+          const cs = getComputedStyle(e);
+          if (own && !e.closest(':disabled, .banner, .event-head, .sr')) {
+            const a = lum(rgb(cs.color)); const b = lum(behind(e));
+            const r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            const big = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.6 && +cs.fontWeight >= 700);
+            if (r < (big ? 3 : 4.5)) out.push(`contrast ${r.toFixed(1)}: "${e.textContent.slice(0, 24)}"`);
+            if (parseFloat(cs.fontSize) < 13) out.push(`small text: "${e.textContent.slice(0, 24)}"`);
+          }
+          if (e.matches('button, input')) {
+            const q = e.getBoundingClientRect();
+            if (q.height < 43.5 || q.width < 40) out.push(`small target ${Math.round(q.width)}x${Math.round(q.height)}: ${e.ariaLabel || e.textContent.slice(0, 20)}`);
+            if (!e.textContent.trim() && !e.ariaLabel && !e.getAttribute('aria-labelledby') && !e.labels?.length) out.push(`no name: ${e.outerHTML.slice(0, 60)}`);
+          }
+        }
+        return [...new Set(out)];
+      })).map(b => `${s}: ${b}`));
+    }
+    assert.deepEqual(bad, []);
   },
 
   async 'mouse, keyboard, pause and restart'() {
@@ -79,9 +248,9 @@ const tests = {
     const t = await A(p, () => brickmania.sim.clock);
     await p.waitForTimeout(250);
     assert.equal(await A(p, () => brickmania.sim.clock), t, 'time stops while paused');
-    await click(p, '[data-go=settings]');
-    assert.equal(await p.locator('[data-act=reset]').count(), 0);
-    await click(p, '.top .icon');
+    await click(p, '#screen [data-go=settings]');
+    assert.equal(await p.locator('[data-act=ask-reset]').count(), 0);
+    await click(p, '[data-back]');
     assert.equal((await state(p)).screen, 'pause');
     await click(p, '[data-act=resume]');
     await p.waitForTimeout(120);
@@ -133,25 +302,46 @@ const tests = {
     assert.deepEqual(await A(p, () => [brickmania.sim.lives, brickmania.sim.state]), [3, 'play']);
     await p.reload();
     await p.waitForFunction(() => window.brickmania?.title?.w);
-    assert.match(await p.locator('.play small').textContent(), /Stage 2/);
+    await A(p, () => brickmania.go('stages'));
+    assert.match(await p.locator('.lv .now').getAttribute('aria-label'), /^Stage 2,/);
   },
 
-  async 'workshop, settings and reset persist'() {
+  async 'collection, settings and reset persist'() {
     const p = await open(900, 700, {}, RICH);
-    await click(p, '[data-go=workshop]');
-    await click(p, '[data-buy="paddle:cobalt"]');
-    assert.deepEqual(await A(p, () => [brickmania.save.data.paddle, brickmania.save.data.shards, brickmania.renderer.skin.id]), ['cobalt', 4880, 'cobalt']);
-    await A(p, () => brickmania.go('settings'));
+    const loaded = () => p.waitForFunction(() => window.brickmania?.title?.w);
+    await click(p, '#head [data-go=profile]');
+    await click(p, '[data-go=collection]');
+    await click(p, '[data-act=item][data-arg=cobalt]');
+    await p.waitForTimeout(300);
+    await A(p, () => brickmania.save.grant()); // settle what the seeded save had already earned
+    const had = await A(p, () => brickmania.save.data.shards);
+    assert.ok(await p.locator('#preview').evaluate(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v)), 'the preview is drawn before buying');
+    await click(p, '#dialog [data-act=buy]');
+    await click(p, '#dialog [data-act=wear]');
+    assert.deepEqual(await A(p, () => [brickmania.save.data.look.paddle, brickmania.renderer.skin.id]), ['cobalt', 'cobalt']);
+    const left = await A(p, () => brickmania.save.data.shards);
+    assert.equal(left, had - 120);
+    await click(p, '[aria-label=Settings]');
     await p.locator('#music').fill('0.2');
     await click(p, '#shake');
     await p.reload();
-    await p.waitForFunction(() => window.brickmania);
-    assert.deepEqual(await A(p, () => { const d = brickmania.save.data; return [d.paddle, d.settings.music, d.settings.shake, brickmania.audio.vol.music, brickmania.renderer.shakeOn]; }), ['cobalt', 0.2, false, 0.2, false]);
-    await click(p, '[data-go=settings]');
-    await click(p, '[data-act=reset]');
-    assert.equal(await A(p, () => brickmania.save.data.shards), 4880, 'one press only asks');
-    await click(p, '[data-act=reset]');
+    await loaded();
+    assert.deepEqual(await A(p, () => { const d = brickmania.save.data; return [d.look.paddle, d.settings.music, d.settings.shake, brickmania.audio.vol.music, brickmania.renderer.shakeOn]; }), ['cobalt', 0.2, false, 0.2, false]);
+    await click(p, '[aria-label=Settings]');
+    await click(p, '[data-act=ask-reset]');
+    assert.equal(await A(p, () => brickmania.save.data.shards), left, 'one press only asks');
+    await click(p, '#dialog [data-act=reset]');
     assert.deepEqual(await A(p, () => [brickmania.save.data.shards, brickmania.save.data.unlocked, brickmania.save.data.settings.music]), [0, 1, 0.2]);
+  },
+
+  async 'a damaged save starts fresh and says so'() {
+    const p = await open(900, 700);
+    await A(p, () => localStorage.setItem('brickmania.save', '{"v":2,"xp":'));
+    await p.reload();
+    await p.waitForSelector('.toast.bad');
+    assert.equal(await A(p, () => localStorage.getItem('brickmania.save.unreadable')), '{"v":2,"xp":');
+    await click(p, '.play');
+    assert.equal((await state(p)).state, 'play');
   },
 
   async 'no overlap or overflow at any size'() {
@@ -159,17 +349,22 @@ const tests = {
     const sizes = [[320, 568], [360, 740], [390, 844], [768, 1024], [1024, 768], [844, 390], [667, 375], [1280, 720], [1920, 1080], [720, 900]];
     await pool(2, sizes, async ([w, h]) => {
       const p = await open(w, h, {}, RICH);
-      for (const s of ['home', 'modes', 'stages', 'missions', 'bosses', 'lab', 'daily', 'achievements', 'workshop', 'stats', 'settings', 'guide']) {
-        await A(p, n => brickmania.go(n), s);
+      const DIALOGS = ['alerts', 'rename', 'reset', 'backup', 'item', 'reveal'];
+      for (const s of [...SCREENS, ...DIALOGS]) {
+        await A(p, ([n, isDialog]) => {
+          if (!isDialog) return brickmania.go(n);
+          const save = brickmania.save;
+          brickmania.open(n, { alerts: brickmania.alerts, code: save.exportCode(), id: 'a-moss', title: 'New piece', got: { ...save.grant({ item: 'gold' }), items: ['gold', 'f-week', 'a-moss'].map(id => ({ id, kind: 'paddle', name: 'A fairly long name', rarity: 'legend' })) } });
+        }, [s, DIALOGS.includes(s)]);
         const bad = await A(p, () => {
-          const root = document.getElementById('screen');
+          const root = document.getElementById(document.getElementById('dialog').open ? 'dialog' : 'screen');
           const out = root.scrollWidth > root.clientWidth ? ['screen scrolls sideways'] : [];
-          for (const e of root.querySelectorAll('button, h2, h3, b, p')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`${e.tagName} "${e.textContent.slice(0, 30)}"`);
+          for (const e of [...root.querySelectorAll('button, h2, h3, b, p, small, li, input'), ...document.querySelectorAll('#head button, #head b')]) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !e.closest('.plate, .sr, #head .icon')) out.push(`${e.tagName} "${e.textContent.slice(0, 30)}"`);
           return out;
         });
         all.push(...bad.map(b => `${w}x${h} ${s}: ${b}`));
       }
-      for (const spec of [{ mode: 'classic', level: 30 }, { mode: 'challenge', id: 'glint' }, { mode: 'boss', id: 'gauntlet' }]) {
+      for (const spec of [{ mode: 'classic', level: 30 }, { mode: 'challenge', id: 'glint' }, { mode: 'boss', id: 'gauntlet' }, { mode: 'event', id: 'cup', stage: 4 }, { mode: 'weekly', week: 51 }]) {
         await A(p, s => { brickmania.start(s); const m = brickmania.sim; m.score = 1234567; m.combo = 60; m.lives = 5; for (const k of ['wide', 'laser', 'grip', 'slow', 'shield']) m.power(k); }, spec);
         await p.waitForTimeout(150);
         const bad = await A(p, () => {
@@ -196,13 +391,16 @@ const tests = {
     return `${sizes.length} sizes`;
   },
 
-  async 'all 40 stages and every mode render while playing'() {
+  async 'every stage and mode render while playing'() {
     const p = await open(900, 700, {}, RICH);
     const n = await A(p, async () => {
       const specs = [...Array(40)].map((_, level) => ({ mode: 'classic', level }));
       for (const id of ['sweep', 'hands', 'glint', 'blackout', 'sky', 'mania']) specs.push({ mode: 'challenge', id });
       for (const id of ['moon', 'hole', 'decks', 'swarm', 'wheel', 'loop']) specs.push({ mode: 'lab', id });
       for (const id of ['mason', 'rime', 'lodestar', 'watch', 'kiln', 'gauntlet']) specs.push({ mode: 'boss', id });
+      for (const id of ['frost', 'neon', 'hunt', 'cosmic', 'cup']) for (let stage = 0; stage < 5; stage++) specs.push({ mode: 'event', id, stage });
+      for (let week = 51; week < 56; week++) specs.push({ mode: 'weekly', week });
+      specs.push({ mode: 'secret', id: 'kiln' }, { mode: 'boss', id: 'potter' }, { mode: 'duel', base: { mode: 'classic', level: 3 }, score: 500, name: 'Ada' });
       specs.push({ mode: 'endless' }, { mode: 'time' }, { mode: 'daily', key: '2027-01-05' });
       for (const s of specs) {
         brickmania.start(s);
@@ -272,7 +470,7 @@ const tests = {
     await p.waitForFunction(() => brickmania.audio.ctx?.state === 'running');
     const errors = await A(p, async () => {
       const bad = [];
-      const names = ['wall', 'paddle', 'grip', 'launch', 'hit', 'break', 'clink', 'explode', 'fuse', 'power', 'bad', 'expire', 'shard', 'combo', 'ready', 'mania', 'maniaEnd', 'laser', 'shield', 'bumper', 'portal', 'hoop', 'hoopGet', 'secret', 'life', 'regrow', 'strike', 'crack', 'heal', 'shatter', 'shotDown', 'shoot', 'lay', 'flip', 'gust', 'beamWarn', 'beam', 'bossHit', 'bossPhase', 'bossDown', 'breach', 'lose', 'won', 'lost', 'star', 'board', 'click', 'back', 'buy', 'deny', 'time'];
+      const names = ['wall', 'paddle', 'grip', 'launch', 'hit', 'break', 'clink', 'explode', 'fuse', 'power', 'bad', 'expire', 'shard', 'combo', 'ready', 'mania', 'maniaEnd', 'laser', 'shield', 'bumper', 'portal', 'hoop', 'hoopGet', 'secret', 'life', 'regrow', 'strike', 'crack', 'heal', 'shatter', 'shotDown', 'shoot', 'lay', 'flip', 'gust', 'beamWarn', 'beam', 'bossHit', 'bossPhase', 'bossDown', 'breach', 'lose', 'won', 'lost', 'star', 'board', 'click', 'back', 'buy', 'deny', 'time', 'pure', 'crit', 'arc', 'relic', 'milestone', 'snap', 'claim', 'reveal', 'level'];
       for (const n of names) { const v = brickmania.audio.voices; brickmania.audio.voices = 0; brickmania.audio.sound(n, {}); if (!brickmania.audio.voices) bad.push(n); brickmania.audio.voices += v; }
       return bad;
     });

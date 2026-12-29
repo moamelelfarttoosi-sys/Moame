@@ -1,10 +1,10 @@
 // Draws a Sim and turns its events into particles, shake and floating text.
-import { W, H, PADDLE_Y, PADDLE_H, BREACH_Y } from '../core/config.js';
+import { W, H, PADDLE_Y, PADDLE_H, BREACH_Y, MAX_MULT } from '../core/config.js';
 import { POWERUPS } from '../data/powerups.js';
-import { PADDLES, TRAILS } from '../data/rewards.js';
+import { ITEM } from '../data/items.js';
 import { GLAZES } from '../data/bricks.js';
 import { THEMES, rgba, mix } from './theme.js';
-import { Sprites, shardTint, roundRect, makeCanvas } from './sprites.js';
+import { Sprites, shardTint, roundRect, makeCanvas, drawIcon } from './sprites.js';
 import { Particles } from './particles.js';
 import { drawBoss } from './bosses.js';
 
@@ -88,9 +88,10 @@ export class Renderer {
     this.t = 0;
   }
 
-  setCosmetics(paddle, trail) {
-    this.skin = PADDLES.find(p => p.id === paddle) ?? PADDLES[0];
-    this.trail = TRAILS.find(p => p.id === trail) ?? TRAILS[0];
+  setCosmetics(look) {
+    this.skin = ITEM[look.paddle];
+    this.trail = ITEM[look.trail];
+    this.shards = ITEM[look.effect].style;
   }
 
   setOptions({ shake, calm }) {
@@ -124,7 +125,11 @@ export class Renderer {
     switch (e.t) {
       case 'break': {
         const b = e.brick;
-        fx.shatter(b.x, b.y, b.w, b.h, shardTint(b), e.src === 'blast' ? 1.5 : 1);
+        fx.burst(this.shards, b, shardTint(b), e.src === 'blast' ? 1.5 : 1);
+        if ([10, 25, 50, 100].includes(e.combo) && e.src !== 'breach') {
+          fx.text(b.x, Math.max(60, b.y - 30), `${e.combo} combo`, ['#fff1d9', '#ffd36b', '#ff9a3a', '#ff6a8a'][[10, 25, 50, 100].indexOf(e.combo)], 24 + Math.min(16, e.combo * 0.3), 1.2);
+          fx.ring(b.x, b.y, 60 + e.combo * 2, '#ffd36b', 0.5, 8);
+        }
         if (sim.mania > 0) fx.sparks(b.x, b.y, '#ffd36b', 5, 380);
         this.light(b.x, b.y, 90, 0.4);
         this.kick(1.6);
@@ -138,7 +143,7 @@ export class Renderer {
         if (Math.abs(e.spin) > 0.35) fx.ring(e.x, e.y - 8, 34, this.trail.a, 0.3, 4);
         break;
       case 'score': if (e.pts >= 200) fx.text(e.x, e.y, String(e.pts), e.pts >= 1000 ? '#ffd36b' : '#fff1d9', Math.min(34, 15 + Math.log2(e.pts / 50) * 2.6)); break;
-      case 'combo': this.say(`×${e.mult}`, GLAZES[(e.mult - 1) % 6 === 2 ? 1 : (e.mult - 1) % 6], 84); break;
+      case 'combo': this.say(e.mult >= MAX_MULT ? 'COMBO MASTER' : `×${e.mult}`, GLAZES[(e.mult - 1) % 6 === 2 ? 1 : (e.mult - 1) % 6], 84); break;
       case 'explode':
         fx.ring(e.x, e.y, e.r * 1.25, '#ffd36b', 0.42, 12);
         fx.sparks(e.x, e.y, '#ff9a3a', 16, 480);
@@ -146,6 +151,16 @@ export class Renderer {
         this.light(e.x, e.y, e.r * 3.2, 0.7);
         this.kick(7);
         break;
+      case 'pure': fx.ring(e.x, e.y - 6, 26, '#ffffff', 0.25, 4); break;
+      case 'crit':
+        fx.text(e.x, e.y - 16, 'Critical', '#ffffff', 22, 0.7);
+        fx.sparks(e.x, e.y, '#ffffff', 10, 420);
+        this.kick(3);
+        break;
+      case 'arc': for (const [x, y] of e.to) { fx.bolt(e.x, e.y, x, y, '#3df0d8', 0.32); fx.bolt(e.x, e.y, x, y, '#ffe14a', 0.2); } this.light(e.x, e.y, 220, 0.4); break;
+      case 'relic': fx.sparks(e.x, e.y, '#ffd36b', 20, 360); fx.text(e.x, e.y - 34, 'Relic', '#ffd36b', 28, 1.2); break;
+      case 'milestone': this.say(`Row ${e.depth}`, '#fff1d9', 64); break;
+      case 'snap': fx.sparks(e.x, e.y, '#d8fbff', 9, 200); fx.ring(e.x, e.y, 34, '#d8fbff', 0.4, 5); break;
       case 'fuse': fx.sparks(e.x, e.y, '#ffc23d', 12, 420); break;
       case 'power': {
         const p = POWERUPS[e.kind];
@@ -325,6 +340,7 @@ export class Renderer {
         g.fill();
       }
     }
+    if (sim.mods.tide && sim.started) streaks(80, 860, sim.tide);
     if (sim.boss?.gust) streaks(330, 860, sim.boss.gust);
   }
 
@@ -478,7 +494,14 @@ export class Renderer {
   drawPickups(sim) {
     const { g, sprites } = this;
     for (const p of sim.pickups) {
-      if (p.shard) {
+      if (p.relic) {
+        g.save();
+        g.translate(p.x, p.y);
+        g.drawImage(sprites.glow('#ffd36b'), -34, -34, 68, 68);
+        g.rotate(Math.sin(p.t * 3) * 0.25);
+        drawIcon(g, 'relic', 13, '#f2c14e');
+        g.restore();
+      } else if (p.shard) {
         const c = Math.cos(p.t * 6);
         g.drawImage(sprites.glow('#f2a71b'), p.x - 16, p.y - 16, 32, 32);
         g.beginPath();

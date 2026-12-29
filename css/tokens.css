@@ -1,0 +1,32 @@
+/* Design tokens. Every colour, size and duration in the menus comes from here. */
+@font-face { font-family: "Bowlby One"; src: url("../fonts/bowlby-one.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: Outfit; src: url("../fonts/outfit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  /* Surfaces, darkest first */
+  --ground: #2a0914; --well: rgba(20, 4, 10, .46); --panel: #451022; --raise: #64182f; --line: #8a2f42;
+  /* Text */
+  --ink: #fff1d9; --soft: #ecc6ae; --bright: #ffd36b;
+  /* Glazes */
+  --tomato: #e5482d; --gold: #f2a71b; --teal: #25b7a6; --teal-deep: #0f5f55; --cobalt: #3c70d6; --rose: #cc5288;
+  /* Meaning: ready to take, done, wrong */
+  --ready: var(--gold); --done: #7fe6d6; --bad: #ffb08a;
+  /* Card glazes, dark enough for cream text */
+  --c0: #b8341f; --c1: #8a5406; --c2: #0f7567; --c3: #2a50a8; --c4: #9a2f62; --c5: #5a3a96;
+  /* Type */
+  --display: "Bowlby One", Impact, sans-serif; --body: Outfit, system-ui, sans-serif;
+  --t-hero: clamp(30px, 5vw, 46px); --t-page: clamp(24px, 4.4vw, 34px); --t-section: 21px; --t-card: 18px; --t-body: 16px; --t-support: 15px; --t-meta: 14px;
+  /* Space */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px;
+  /* Corners */
+  --r1: 8px; --r2: 12px; --r3: 16px; --r4: 20px;
+  /* Depth: a glazed brick has a dark lower lip and a lit top edge */
+  --lip: inset 0 -5px 0 rgba(20, 4, 10, .36); --glaze: var(--lip), inset 0 2px 0 rgba(255, 255, 255, .26);
+  /* Motion */
+  --quick: .1s; --move: .26s; --out: cubic-bezier(.2, .8, .3, 1); --spring: cubic-bezier(.2, 1.4, .5, 1);
+  /* Page frame, set by the .menus rules in base.css */
+  --head: 0px; --nav: 0px; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+  color-scheme: dark;
+}
+.c0 { --c: var(--c0); } .c1 { --c: var(--c1); } .c2 { --c: var(--c2); } .c3 { --c: var(--c3); } .c4 { --c: var(--c4); } .c5 { --c: var(--c5); }
+.e-frost { --c: #17607a; } .e-neon { --c: #7a1f6b; } .e-hunt { --c: #8a5406; } .e-cosmic { --c: #43359a; } .e-cup { --c: #a8281f; }

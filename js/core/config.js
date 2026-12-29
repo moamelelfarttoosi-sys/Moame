@@ -16,4 +16,5 @@ export const MAX_BALLS = 24;
 export const COMBO_TIME = 3.6;
 export const COMBO_STEP = 6; // bricks per multiplier level
 export const MAX_MULT = 8;
+export const PURE = 0.13; // half-width of the paddle's sweet spot, as a share of its reach
 export const MANIA_TIME = 6;

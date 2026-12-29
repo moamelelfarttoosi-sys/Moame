@@ -3,7 +3,7 @@
 // happened through `events`, which the presentation layer drains each frame.
 import {
   W, H, COLS, CELL_W, CELL_H, GRID_X, GRID_Y, PADDLE_Y, PADDLE_W, PADDLE_H, BALL_R,
-  BREACH_Y, MAX_BALLS, COMBO_TIME, COMBO_STEP, MAX_MULT, MANIA_TIME,
+  BREACH_Y, MAX_BALLS, COMBO_TIME, COMBO_STEP, MAX_MULT, MANIA_TIME, PURE,
 } from '../core/config.js';
 import { clamp, circleBox, circleCircle, circleRotatedBox, bounce } from '../core/physics.js';
 import { makeRng } from '../core/rng.js';
@@ -20,6 +20,7 @@ export class Sim {
     this.cfg = cfg;
     this.mods = { ...cfg.mods };
     this.rng = makeRng(cfg.seed ?? 1);
+    this.rowRng = makeRng((cfg.seed ?? 1) + 7919); // endless rows do not depend on how you play
     this.events = [];
     this.state = 'play';
     this.failReason = '';
@@ -42,6 +43,7 @@ export class Sim {
     this.stats = {
       bricks: 0, touches: 0, maxCombo: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0,
       explosions: 0, hoops: 0, secrets: 0, boards: 0, depth: 0,
+      pures: 0, crits: 0, specials: 0, ices: 0, arcs: 0, relics: 0, portals: 0, kinds: {},
     };
 
     const pw = PADDLE_W * (this.mods.paddle ?? 1);
@@ -62,6 +64,9 @@ export class Sim {
     this.laserT = 0;
     this.sinceDrop = 0;
     this.rainT = 3;
+    this.snapT = 9;
+    this.tide = 1;
+    this.tideT = 6;
     this.boardIndex = 0;
     this.loadBoard(cfg.board);
     this.serve();
@@ -137,13 +142,14 @@ export class Sim {
 
   pushEndlessRow(y) {
     const depth = this.rowSerial++;
-    [...expandRow(makeRow(this.rng, depth))].forEach((ch, c) => {
+    [...expandRow(makeRow(this.rowRng, depth))].forEach((ch, c) => {
       const p = parseCode(ch);
       if (p) this.addBrick(p.type, GRID_X + (c + 0.5) * CELL_W, y, { c, r: -depth, color: p.color });
     });
     this.lastRowY0 = y - this.scrollY;
     this.stats.depth = Math.max(0, depth - 6);
-    if (depth > 6 && (depth - 6) % 25 === 0) {
+    if (depth > 6 && (depth - 6) % 10 === 0) this.emit('milestone', { depth: depth - 6 });
+    if (!this.cfg.oneLife && depth > 6 && (depth - 6) % 25 === 0) {
       this.lives++;
       this.emit('life', { x: W / 2, y: 300 });
     }
@@ -324,6 +330,7 @@ export class Sim {
       if (e.k === 'well') pull(e.x, e.y, e.R, e.power);
       else if (e.k === 'wind' && y > e.y0 && y < e.y1) fx += e.ax;
     }
+    if (this.mods.tide) fx += this.tide * this.mods.tide;
     if (this.boss) {
       const p = this.boss.field;
       if (p) pull(this.boss.x, this.boss.y, 420, p);
@@ -386,6 +393,12 @@ export class Sim {
       this.stats.touches++;
       b.idle = 0;
       p.hitT = 0;
+      // The very middle of the paddle charges the ball: its next hit is critical.
+      b.crit = Math.abs(off) < PURE;
+      if (b.crit) {
+        this.stats.pures++;
+        this.emit('pure', { x: b.x, y: deck.y });
+      }
       this.rally += 5;
       if (this.fx.grip) {
         Object.assign(b, { stuck: true, caught: true, heldT: 0, offset: b.x - p.x, deck: i, spin: 0 });
@@ -442,7 +455,16 @@ export class Sim {
     this.steepen(b);
     b.spin *= 0.5;
     if (this.fx.blast) this.explode(b.x, b.y, 62, 1);
-    if (bestBrick.alive) this.damage(bestBrick, this.fx.giant ? 2 : 1, 'ball', b);
+    let n = this.fx.giant ? 2 : 1;
+    if (b.crit && bestBrick.type !== 'steel') {
+      b.crit = false;
+      n++;
+      this.stats.crits++;
+      this.addHeat(3);
+      this.addScore(75, bestBrick.x, bestBrick.y);
+      this.emit('crit', { x: bestBrick.x, y: bestBrick.y });
+    }
+    if (bestBrick.alive) this.damage(bestBrick, n, 'ball', b);
     if (bestBrick.type !== 'steel') b.idle = 0;
   }
 
@@ -472,6 +494,7 @@ export class Sim {
             b.x = tx;
             b.y = ty;
             b.portT = 0.5;
+            this.stats.portals++;
             this.emit('portal', { x, y, x2: tx, y2: ty });
             break;
           }
@@ -532,6 +555,8 @@ export class Sim {
     }
     if (src === 'phase') return; // cleared by the boss, not by the player
     this.stats.bricks++;
+    if (br.type !== 'clay') this.stats.specials++;
+    if (br.type === 'ice') this.stats.ices++;
     this.combo++;
     this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
     if (this.combo % COMBO_STEP === 0 && this.mult() <= MAX_MULT) {
@@ -552,6 +577,17 @@ export class Sim {
       for (let i = 0; i < 6; i++) this.dropShard(br.x, br.y);
       this.emit('secret', { x: br.x, y: br.y });
     }
+    if (br.type === 'energy') {
+      const near = this.bricks.filter(o => o.alive && !o.ghost && o.type !== 'steel' && o.type !== 'porcelain')
+        .map(o => ({ o, d: Math.hypot(o.x - br.x, o.y - br.y) })).filter(o => o.d < 210).sort((a, b) => a.d - b.d).slice(0, 3);
+      near.forEach(({ o }, i) => this.queue.push({ t: 0.05 + i * 0.05, brick: o, n: 1, src: 'arc' }));
+      this.stats.arcs += near.length;
+      this.emit('arc', { x: br.x, y: br.y, to: near.map(({ o }) => [o.x, o.y]) });
+    }
+    if (br.type === 'chest') {
+      this.pickups.push({ relic: true, x: br.x, y: br.y, vx: 0, vy: 130, t: 0 });
+      this.dropShard(br.x, br.y);
+    }
     if (br.type === 'heart') for (let i = 0; i < 2; i++) this.dropShard(br.x, br.y);
     if (this.mods.rich ? this.rng.chance(0.55) : this.stats.bricks % 11 === 0) this.dropShard(br.x, br.y);
 
@@ -563,8 +599,9 @@ export class Sim {
 
   dropPower(x, y, good = false) {
     if (this.pickups.filter(p => p.kind).length >= 4) return;
-    const skip = good || this.boss ? ['shrink', 'rush'] : [];
+    const skip = [...(this.cfg.ban ?? []), ...(good || this.boss ? ['shrink', 'rush'] : [])];
     if (this.lives === Infinity || this.lives >= 5) skip.push('life');
+    if (this.timeLeft === null) skip.push('clock');
     if (this.mods.twin) skip.push('shield', 'magnet', 'laser');
     if (this.mods.gravity) skip.push('slow', 'rush');
     this.sinceDrop = 0;
@@ -606,6 +643,7 @@ export class Sim {
 
   power(kind) {
     this.stats.powerups++;
+    this.stats.kinds[kind] = (this.stats.kinds[kind] ?? 0) + 1;
     const def = POWERUPS[kind];
     const opposite = OPPOSITE[kind];
     if (opposite && this.fx[opposite]) {
@@ -616,6 +654,7 @@ export class Sim {
     if (kind === 'laser') this.laserT = 0;
     if (kind === 'shield') this.shield = Math.min(2, this.shield + 1);
     if (kind === 'life') this.lives++;
+    if (kind === 'clock' && this.timeLeft !== null) this.timeLeft += 8;
     if (kind === 'stoke') this.addHeat(35);
     if (kind === 'split') {
       for (const b of [...this.balls]) {
@@ -706,6 +745,10 @@ export class Sim {
           this.stats.shards++;
           this.addScore(25, k.x, k.y, false);
           this.emit('shard', { x: k.x, y: k.y });
+        } else if (k.relic) {
+          this.stats.relics++;
+          this.addScore(300, k.x, k.y);
+          this.emit('relic', { x: k.x, y: k.y });
         } else {
           this.emit('power', { kind: k.kind, x: k.x, y: k.y });
           this.power(k.kind);
@@ -904,6 +947,25 @@ export class Sim {
     }
   }
 
+  // Event weather: cold snaps re-frost clay, tides push the ball side to side.
+  updateWeather(dt) {
+    if (!this.started) return;
+    if (this.mods.snap && (this.snapT -= dt) <= 0) {
+      this.snapT = this.mods.snap;
+      const clay = this.bricks.filter(b => b.alive && b.type === 'clay');
+      for (let i = 0; i < 3 && clay.length; i++) {
+        const [b] = clay.splice(this.rng.int(clay.length), 1);
+        Object.assign(b, { type: 'ice', hp: 2, max: 2, pts: BRICKS.ice.pts, bornT: 0 });
+        this.emit('snap', { x: b.x, y: b.y });
+      }
+    }
+    if (this.mods.tide && (this.tideT -= dt) <= 0) {
+      this.tideT = 6;
+      this.tide = -this.tide;
+      this.emit('gust', { dir: this.tide });
+    }
+  }
+
   updatePaddle(dt) {
     const p = this.paddle;
     const before = p.x;
@@ -937,7 +999,7 @@ export class Sim {
     const due = [];
     this.queue = this.queue.filter(q => (q.t -= dt) > 0 || (due.push(q), false));
     for (const q of due) {
-      if (q.brick) this.damage(q.brick, q.n, 'blast');
+      if (q.brick) this.damage(q.brick, q.n, q.src ?? 'blast');
       else {
         this.stats.explosions++;
         this.explode(q.x, q.y, q.r, q.n);
@@ -954,7 +1016,7 @@ export class Sim {
     this.lasers.length = 0;
     this.shots.length = 0;
     this.beams.length = 0;
-    this.pickups = this.pickups.filter(p => p.shard);
+    this.pickups = this.pickups.filter(p => p.shard || p.relic);
     this.paddle.cracks = 0;
     this.paddle.chillT = 0;
     if (this.mania > 0) this.emit('maniaEnd', {});
@@ -1003,6 +1065,7 @@ export class Sim {
     if (o.type === 'combo') return Math.min(1, this.stats.maxCombo / o.n);
     if (o.type === 'shards') return Math.min(1, this.stats.shards / o.n);
     if (o.type === 'survive') return Math.min(1, this.time / o.n);
+    if (o.type === 'score') return Math.min(1, this.score / o.n);
     if (o.type === 'mania') return Math.min(1, this.stats.manias / o.n);
     if (this.cfg.endless) return (this.stats.depth % 25) / 25;
     return this.total ? clamp(1 - this.remaining / this.total, 0, 1) : 0;
@@ -1011,7 +1074,7 @@ export class Sim {
   checkFlow(dt) {
     if (this.state !== 'play') return;
     const o = this.objective;
-    const met = { combo: () => this.stats.maxCombo >= o.n, shards: () => this.stats.shards >= o.n, survive: () => this.time >= o.n, mania: () => this.stats.manias >= o.n }[o.type];
+    const met = { combo: () => this.stats.maxCombo >= o.n, shards: () => this.stats.shards >= o.n, survive: () => this.time >= o.n, mania: () => this.stats.manias >= o.n, score: () => this.score >= o.n }[o.type];
     if (met?.()) return this.win();
     if (this.boss) {
       if (this.boss.gone && !this.nextBoard()) this.win();
@@ -1050,6 +1113,7 @@ export class Sim {
     this.updatePaddle(dt);
     this.updateEnts(dt);
     this.updateBricks(dt);
+    this.updateWeather(dt);
     const flying = this.balls.some(b => !b.stuck);
     if (this.started) this.time += dt;
     if (flying) {

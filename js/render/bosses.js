@@ -193,6 +193,55 @@ const PAINT = {
     g.fillRect(-60, -38 + b.lid * 48, 120, 5);
     g.restore();
   },
+  potter(g, b) {
+    const spin = b.t * 1.4;
+    g.fillStyle = '#5a1a16'; // the wheel it sits on
+    g.beginPath();
+    g.ellipse(0, 66, 88, 20, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = '#8a3427';
+    g.beginPath();
+    g.ellipse(0, 60, 88, 20, 0, 0, TAU);
+    g.fill();
+    for (const s of [-1, 1]) { // handles, like folded arms
+      g.lineWidth = 15;
+      g.strokeStyle = '#a5502f';
+      g.beginPath();
+      g.arc(s * 62, 2, 27, s > 0 ? -1.4 : 1.8, s > 0 ? 1.4 : 4.5);
+      g.stroke();
+    }
+    g.beginPath(); // urn body
+    g.moveTo(-34, -74);
+    g.bezierCurveTo(-92, -30, -72, 40, -40, 62);
+    g.lineTo(40, 62);
+    g.bezierCurveTo(72, 40, 92, -30, 34, -74);
+    g.closePath();
+    g.fillStyle = '#c4683f';
+    g.fill();
+    g.save();
+    g.clip();
+    g.fillStyle = 'rgba(40,8,10,.3)';
+    g.fillRect(28, -80, 80, 160);
+    for (let i = -1; i < 7; i++) { // the band turns with the wheel
+      const x = -90 + i * 32 + ((spin * 18) % 32);
+      g.fillStyle = '#1c0a10';
+      g.beginPath();
+      g.moveTo(x, 44);
+      g.lineTo(x + 16, 24);
+      g.lineTo(x + 32, 44);
+      g.fill();
+    }
+    g.restore();
+    block(g, -44, -90, 88, 20, '#8a3427', 8);
+    g.strokeStyle = '#ffd36b'; // mended with gold
+    g.lineWidth = 4;
+    g.beginPath();
+    for (const [x, y] of [[-20, -70], [-6, -48], [-18, -30], [2, 10], [-8, 24]]) g.lineTo(x, y);
+    g.moveTo(2, 10);
+    g.lineTo(30, 20);
+    g.stroke();
+    eyes(g, b, 27, -18, 14, '#ffe08a', 0.2);
+  },
   kiln(g, b) {
     const c = '#7a1c18';
     for (const s of [-1, 1]) { // chimneys

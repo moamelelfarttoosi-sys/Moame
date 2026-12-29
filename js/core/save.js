@@ -1,16 +1,21 @@
 // Versioned save data in localStorage. Anything missing, malformed or blocked
-// falls back to defaults, so the game always starts.
-import { ACHIEVEMENTS, PADDLES, TRAILS } from '../data/rewards.js';
+// falls back to defaults, so the game always starts. What the figures mean and
+// how they change is in js/meta/progress.js.
 import { LEVELS } from '../data/levels.js';
-import { MISSIONS, EXPERIMENTS, missionUnlocked } from '../data/modes.js';
-import { BOSS_ORDER } from '../game/boss.js';
-import { bestKey } from '../game/session.js';
+import { EVENTS } from '../data/events.js';
+import { ITEM, KINDS, DEFAULT_LOOK } from '../data/items.js';
+import { pack, unpack, cleanName } from '../meta/duel.js';
 
 const KEY = 'brickmania.save';
+export const VERSION = 2;
 
+const starters = Object.fromEntries(Object.values(ITEM).filter(i => i.from?.start).map(i => [i.id, 1]));
 export const defaults = () => ({
-  v: 1,
+  v: VERSION,
   settings: { music: 0.55, sfx: 0.8, shake: true, calm: false, sens: 1.4 },
+  name: '',
+  xp: 0,
+  shards: 0,
   unlocked: 1, // campaign stages open
   stars: {}, // level index -> stars
   best: {}, // bestKey -> score
@@ -18,15 +23,26 @@ export const defaults = () => ({
   bosses: {},
   stats: {
     runs: 0, time: 0, bricks: 0, touches: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0, explosions: 0, hoops: 0, secrets: 0,
-    maxCombo: 0, bestScore: 0, bestDepth: 0, bestBoards: 0, dailies: 0,
+    crits: 0, relics: 0, maxCombo: 0, bestScore: 0, bestDepth: 0, bestBoards: 0, dailies: 0, quests: 0, weeks: 0, weekWins: 0, duels: 0, eventWins: 0,
   },
-  shards: 0,
-  owned: { cream: 1, ember: 1 },
-  paddle: 'cream',
-  trail: 'ember',
+  owned: { ...starters },
+  fresh: {}, // owned but not yet looked at
+  look: { ...DEFAULT_LOOK },
   got: {}, // achievements
+  secrets: {},
   streak: { last: '', n: 0 },
+  quests: { day: '', wins: 0, p: {}, claimed: {} },
+  calendar: { last: '', n: 0 },
+  weeks: {}, // week index -> best value posted
+  weekPaid: {}, // `${week}:${tier}`
+  house: {}, // `${week}:${bot}` -> value, -1 for no finish
+  events: Object.fromEntries(EVENTS.map(e => [e.id, { xp: 0, p: {}, claimed: {}, stages: {}, track: {} }])),
+  tele: { runs: {}, wins: {}, time: {}, score: {}, quits: {}, powers: {} }, // play data for balancing, never sent anywhere
+  log: [], // recent activity, newest first: { d: day, t: text }
 });
+
+// These start with entries but may grow new keys.
+const OPEN = new Set(['owned']);
 
 // Copy only known keys with the right type from stored data.
 function merge(base, from) {
@@ -35,24 +51,50 @@ function merge(base, from) {
     const a = base[k];
     const b = from[k];
     if (b === undefined || b === null || typeof a !== typeof b) continue;
-    if (typeof a === 'object') {
-      if (Object.keys(a).length && k !== 'owned') merge(a, b);
+    if (Array.isArray(a)) {
+      if (Array.isArray(b)) base[k] = b.filter(x => typeof x?.d === 'string' && typeof x?.t === 'string').slice(0, 12).map(({ d, t }) => ({ d: d.slice(0, 10), t: t.slice(0, 80) }));
+    } else if (typeof a === 'object') {
+      if (Object.keys(a).length && !OPEN.has(k)) merge(a, b);
       else for (const [kk, vv] of Object.entries(b)) if (typeof vv === 'number' && Number.isFinite(vv)) a[kk] = vv;
     } else if (typeof a !== 'number' || Number.isFinite(b)) base[k] = b;
   }
   return base;
 }
 
+// Version 1 kept two cosmetics at the top level and had no experience.
+function migrate(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v >= 2) return raw;
+  const count = o => Object.keys(o && typeof o === 'object' ? o : {}).length;
+  const stars = Object.values(raw.stars ?? {}).reduce((n, s) => n + (Number(s) || 0), 0);
+  return { ...raw, v: VERSION, xp: stars * 40 + count(raw.done) * 60 + count(raw.got) * 30, look: { paddle: raw.paddle, trail: raw.trail } };
+}
+
+function tidy(d) {
+  d.v = VERSION;
+  d.unlocked = Math.min(LEVELS.length, Math.max(1, Math.floor(d.unlocked)));
+  d.xp = Math.min(1e7, Math.max(0, Math.floor(d.xp)));
+  d.shards = Math.max(0, Math.floor(d.shards));
+  d.name = cleanName(d.name);
+  for (const id of Object.keys(d.owned)) if (!ITEM[id]) delete d.owned[id];
+  for (const k of Object.keys(KINDS)) if (ITEM[d.look[k]]?.kind !== k || !d.owned[d.look[k]]) d.look[k] = DEFAULT_LOOK[k];
+  return d;
+}
+
 export class Save {
   constructor(store) {
     this.store = store;
-    this.data = defaults();
+    this.recovered = false; // an unreadable save was set aside
+    let text = null;
     try {
-      this.data = merge(defaults(), JSON.parse(store?.getItem(KEY) ?? 'null'));
-    } catch { /* unreadable save: start fresh */ }
-    this.data.unlocked = Math.min(LEVELS.length, Math.max(1, Math.floor(this.data.unlocked)));
-    if (!PADDLES.some(p => p.id === this.data.paddle)) this.data.paddle = 'cream';
-    if (!TRAILS.some(p => p.id === this.data.trail)) this.data.trail = 'ember';
+      text = store?.getItem(KEY) ?? null;
+      this.data = tidy(merge(defaults(), migrate(JSON.parse(text ?? 'null'))));
+    } catch {
+      this.data = defaults();
+      if (text) {
+        this.recovered = true;
+        try { store.setItem(`${KEY}.unreadable`, text); } catch { /* nothing more to do */ }
+      }
+    }
   }
 
   write() {
@@ -67,100 +109,20 @@ export class Save {
     this.write();
   }
 
-  // Figures the achievements read.
-  summary() {
-    const d = this.data;
-    return {
-      stats: d.stats,
-      bosses: d.bosses,
-      cleared: Object.keys(d.stars).length,
-      stars: Object.values(d.stars).reduce((a, b) => a + b, 0),
-      missions: MISSIONS.filter(m => d.done[`m-${m.id}`]).length,
-      labs: EXPERIMENTS.filter(m => d.done[`x-${m.id}`]).length,
-    };
+  // A code that moves progress to another browser.
+  exportCode() {
+    return `BMSAVE-${pack(JSON.stringify(this.data))}`;
   }
 
-  missionOpen(i) {
-    return missionUnlocked(i, this.summary().missions);
-  }
-
-  bossOpen(id) {
-    if (id === 'gauntlet') return BOSS_ORDER.every(b => this.data.bosses[b]);
-    const i = BOSS_ORDER.indexOf(id);
-    return i === 0 || !!this.data.bosses[id] || !!this.data.bosses[BOSS_ORDER[i - 1]];
-  }
-
-  // Record a finished run. Returns what to show on the results screen.
-  record(result, today) {
-    const d = this.data;
-    const { spec, stats: s } = result;
-    const key = bestKey(spec);
-    const prevBest = d.best[key] ?? 0;
-    const rewards = [];
-    const pay = (n, why) => {
-      if (n > 0) {
-        d.shards += n;
-        rewards.push({ n, why });
-      }
-    };
-
-    const t = d.stats;
-    t.runs++;
-    t.time += result.time;
-    for (const k of ['bricks', 'touches', 'shards', 'powerups', 'manias', 'livesLost', 'explosions', 'hoops', 'secrets']) t[k] += s[k];
-    t.maxCombo = Math.max(t.maxCombo, s.maxCombo);
-    t.bestScore = Math.max(t.bestScore, result.score);
-    if (spec.mode === 'endless') t.bestDepth = Math.max(t.bestDepth, s.depth);
-    if (spec.mode === 'time') t.bestBoards = Math.max(t.bestBoards, s.boards);
-    pay(s.shards, 'Shards caught');
-
-    const counts = result.won || spec.mode === 'endless';
-    if (counts && result.score > prevBest) d.best[key] = result.score;
-    if (result.won) {
-      const first = !d.done[key];
-      d.done[key] = 1;
-      if (spec.mode === 'classic') {
-        const had = d.stars[spec.level] ?? 0;
-        pay(Math.max(0, result.stars - had) * 10, 'New stars');
-        d.stars[spec.level] = Math.max(had, result.stars);
-        d.unlocked = Math.min(LEVELS.length, Math.max(d.unlocked, spec.level + 2));
-        const boss = LEVELS[spec.level].boss;
-        if (boss) d.bosses[boss] = 1;
-      } else if (first && spec.mode === 'challenge') pay(25, 'Mission complete');
-      else if (first && spec.mode === 'lab') pay(25, 'Experiment complete');
-      else if (first && spec.mode === 'boss') pay(30, 'Boss defeated');
-      else if (first && spec.mode === 'daily') {
-        const y = new Date(`${today}T12:00`);
-        y.setDate(y.getDate() - 1);
-        const p = n => String(n).padStart(2, '0');
-        const yesterday = `${y.getFullYear()}-${p(y.getMonth() + 1)}-${p(y.getDate())}`;
-        d.streak.n = d.streak.last === yesterday ? d.streak.n + 1 : 1;
-        d.streak.last = today;
-        t.dailies++;
-        pay(20 + Math.min(7, d.streak.n) * 5, `Daily, streak of ${d.streak.n}`);
-      }
-      if (spec.mode === 'boss') d.bosses[spec.id] = 1;
+  importCode(text) {
+    try {
+      const raw = JSON.parse(unpack(String(text).replace(/\s/g, '').replace(/^BMSAVE-/, '')));
+      if (!raw?.stats || !raw.settings) return false;
+      this.data = tidy(merge(defaults(), migrate(raw)));
+      this.write();
+      return true;
+    } catch {
+      return false;
     }
-
-    const unlocked = [];
-    const sum = this.summary();
-    for (const a of ACHIEVEMENTS) {
-      if (!d.got[a.id] && a.of(sum) >= a.n) {
-        d.got[a.id] = 1;
-        unlocked.push(a);
-        pay(a.pay, `Achievement: ${a.name}`);
-      }
-    }
-    this.write();
-    return { prevBest, isBest: counts && result.score > prevBest, rewards, unlocked };
-  }
-
-  buy(item) {
-    const d = this.data;
-    if (d.owned[item.id] || d.shards < item.cost) return false;
-    d.shards -= item.cost;
-    d.owned[item.id] = 1;
-    this.write();
-    return true;
   }
 }

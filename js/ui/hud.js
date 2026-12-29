@@ -1,6 +1,7 @@
 // The in-game HUD. Writes to the DOM only when a value has changed.
 import { POWERUPS } from '../data/powerups.js';
-import { fmt, paintArt } from './screens.js';
+import { fmt } from './kit.js';
+import { paintArt } from './art.js';
 
 const $ = id => document.getElementById(id);
 
@@ -34,8 +35,8 @@ export class Hud {
     text('h-mult', m > 1 ? `×${m}` : '');
     const mode = session.spec.mode;
     text('h-label', {
-      classic: `Stage ${session.label}`, challenge: `Mission ${session.label}`, lab: `Experiment ${session.label}`, daily: 'Daily challenge',
-      endless: `Row ${sim.stats.depth}`, time: `Wall ${sim.boardIndex + 1}`, boss: session.spec.id === 'gauntlet' ? `Boss ${sim.boardIndex + 1} of 5` : `Boss ${session.label}`,
+      classic: `Stage ${session.label}`, challenge: `Mission ${session.label}`, lab: `Experiment ${session.label}`, daily: 'Daily wall', weekly: 'Competition', event: `Event stage ${session.label}`, secret: 'Hidden stage', duel: `Beat ${fmt(session.spec.score ?? 0)}`,
+      endless: `Row ${sim.stats.depth}`, time: `Wall ${sim.boardIndex + 1}`, boss: session.spec.id === 'gauntlet' ? `Boss ${sim.boardIndex + 1} of 5` : session.label === '?' ? 'Hidden boss' : `Boss ${session.label}`,
     }[mode]);
     text('h-title', sim.boss ? sim.boss.def.name : session.title);
     this.set('prog', Math.round(sim.progress() * 100), v => {
@@ -60,6 +61,7 @@ export class Hud {
       warn = sim.touchesLeft <= 5;
     } else if (sim.protectLeft !== null) extra = `${sim.protectLeft + 1} porcelain`;
     else if (o.type === 'survive') extra = `${Math.max(0, Math.ceil(o.n - sim.time))}s left`;
+    if (o.type === 'score') extra += `  to ${fmt(o.n)}`;
     if (o.type === 'combo') extra = `Combo ${sim.combo} of ${o.n}`;
     if (o.type === 'mania') extra = `Mania ${sim.stats.manias} of ${o.n}`;
     if (o.type === 'shards') extra += `  ${sim.stats.shards} of ${o.n}`;

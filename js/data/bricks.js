@@ -16,6 +16,8 @@ export const BRICKS = {
   phase: { code: 'G', hp: 1, pts: 130, name: 'Phantom', about: 'Fades in and out. Solid only when lit.' },
   heart: { code: 'H', hp: 2, pts: 260, name: 'Kiln heart', about: 'Re-fires broken neighbours. Break it first.' },
   urn: { code: 'U', hp: 1, pts: 80, name: 'Urn', about: 'Always holds a power-up.' },
+  energy: { code: 'Z', hp: 1, pts: 150, name: 'Charged', about: 'Arcs to the three nearest bricks. Neon Overdrive only.' },
+  chest: { code: 'T', hp: 3, pts: 220, name: 'Strongbox', about: 'Drops a relic to catch. Found on the Treasure Hunt.' },
   hidden: { code: '?', hp: 1, pts: 300, name: 'Secret', about: 'Invisible until struck. Full of shards.', optional: true },
   porcelain: { code: 'O', hp: 1, pts: 0, name: 'Porcelain', about: 'Fragile. Leave it alone.', optional: true },
 };
