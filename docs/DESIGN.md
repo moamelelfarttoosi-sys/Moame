@@ -2,6 +2,24 @@
 
 How the interface and the reward systems fit together, and what is deliberately missing.
 
+## How play works
+
+One button does everything, so skill lies in when and where it is pressed. The rules are in `js/game/sim.js`, the numbers in `js/core/config.js`.
+
+| Move | Rule | Why it is there |
+| --- | --- | --- |
+| Strike | Press up to 0.16 s before the bounce or 0.07 s after. The next hit spreads to 5 more touching clay bricks of its colour, or does +1 damage to anything else. With six bricks or fewer left it also seeks one out | Gives every return a decision and makes colour part of aiming |
+| Missed press | No second press for 0.3 s | Mashing must not beat timing |
+| Perfect and echo | A Strike within 24% of the middle: 11 more bricks, +2 damage, and a mirrored ball for one flight that cannot cost a life | Rewards placing as well as timing; symmetrical walls make the echo predictable |
+| Undercut | A piece no longer joined to its top row, or to steel, falls. More than 18 bricks settle instead | Turns the wall into something to take apart, and clears stragglers |
+| Edge save | Returning off the outer 16% pays points and heat | The risky catch is worth something |
+| One trip | Six or more bricks between two returns pay `5 × n²`, up to 30 | Rewards sending the ball where it will stay |
+| Combo | Six bricks per multiplier step, named Double, Triple, Super, Mega, Legendary | A Strike keeps the combo alive across empty air |
+
+The paddle's rim lights while a press would count. Players with fewer than three Strikes also see the words. Stages 1 to 7 introduce angle, Strike, powder, Mania, undercutting, Perfect and the switch, one each.
+
+Feedback order: the ball, drops and hazards are always drawn above banners, and points earned close together add up in one figure.
+
 ## Navigation
 
 Five places, always one press away: a bar along the bottom under 700px, part of the header above that.

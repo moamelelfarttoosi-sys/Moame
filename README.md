@@ -4,6 +4,12 @@ A brick-breaking arcade game set in a town of ceramic kilns. Every brick is a gl
 
 **The twist is heat.** Breaking bricks fills a gauge. When it is full you choose the moment to spend it on **Mania**: six seconds in which the ball burns through everything, steel included, for double points.
 
+**The skill is in the wrists.** Three moves, one button:
+
+- **Strike.** Press as the ball lands. The next hit runs through every touching brick of the same glaze, so colour matters.
+- **Perfect.** Strike from the middle of the paddle. The run doubles, and an *echo* ball leaves from the opposite side of the field for one flight.
+- **Undercut.** The wall hangs from its top row. Cut a piece off and it falls, breaking what it lands on. Catch it for more.
+
 ## Play
 
 ```sh
@@ -19,7 +25,8 @@ npm install && npm run build    # writes dist/brickmania.html
 | | Mouse | Touch | Keyboard |
 |---|---|---|---|
 | Move | Move | Drag anywhere | Arrow keys or A / D |
-| Launch, release, Mania | Click | Tap | Space, Enter or Up |
+| Launch, Mania | Click | Tap | Space, Enter or Up |
+| Strike | Click as the ball lands | Flick up, or tap with a second finger | Space, Enter or Up |
 | Pause | Pause button | Pause button | P or Escape |
 
 Move the paddle as the ball lands and the shot will curve. Land it on the very middle of the paddle and its next hit is critical.
@@ -32,12 +39,12 @@ Move the paddle as the ball lands and the shot will curve. Land it on the very m
 - **Every week:** a competition with its own rules, ranked against five bots that really play the same wall
 - **Every two weeks:** one of five events (Frostfall, Neon Overdrive, Treasure Hunt, Cosmic Frontier, Championship Season), each with its own mechanic, five stages, missions and a reward track
 - **Duels:** a finished run becomes a short code; a friend enters it and plays the same wall against your score
-- Levels, 36 achievements, four secrets, and a collection of 66 paddles, balls, shatter effects, arenas, portraits, frames and titles, all earned by playing
-- 17 brick types, 14 power-ups, rotors, bumpers, portals, wind, gravity wells, darkness and sinking walls
+- Levels, 39 achievements, four secrets, and a collection of 66 paddles, balls, shatter effects, arenas, portraits, frames and titles, all earned by playing
+- 20 brick types, 14 power-ups, rotors, bumpers, portals, wind, gravity wells, darkness and sinking walls
 - Stars, statistics and high scores
 - Synthesised sound effects and adaptive music, with separate volumes
 
-Progress is stored in the browser's `localStorage`, on that device only. Settings has a code for moving it to another browser. There is no server, so there are no online rankings or accounts; [docs/DESIGN.md](docs/DESIGN.md) says what those would need.
+Progress is stored in the browser's `localStorage`, on that device only. Settings has a code for moving it to another browser. There is no server, so there are no online rankings or accounts; [docs/DESIGN.md](docs/DESIGN.md) says what those would need, and [docs/ROADMAP.md](docs/ROADMAP.md) tracks what is built and what is not.
 
 ## Development
 

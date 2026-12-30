@@ -194,7 +194,10 @@ class App {
     b.textContent = this.session.title;
     s.textContent = this.session.sub;
     p.textContent = this.session.tip;
-    em.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag to move, tap to launch' : 'Click or press Space to launch';
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const first = this.session.spec.mode === 'classic' && this.session.spec.level === 0;
+    em.textContent = touch ? (first ? 'Drag to move, tap to launch' : 'Tap to launch. Strike: flick up, or tap with a second finger') : 'Click or press Space to launch';
+    this.renderer.teach = !first && this.save.data.stats.strikes < 3;
     el.hidden = false;
   }
 
@@ -535,7 +538,8 @@ class App {
       if (over) this.endClock += dt;
       // The last hit plays out in slow motion.
       this.ease = Math.min(1, this.ease + dt * 0.9);
-      this.acc += dt * (over && this.endClock < 0.7 ? 0.35 : this.ease);
+      if (renderer.stop > 0) renderer.stop -= dt; // a heavy hit holds the picture for a moment
+      else this.acc += dt * (over && this.endClock < 0.7 ? 0.35 : this.ease);
       while (this.acc >= STEP) {
         sim.update(STEP);
         this.acc -= STEP;

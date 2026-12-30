@@ -163,7 +163,7 @@ export class AudioEngine {
   sound(name, e = {}) {
     if (!this.ctx || this.ctx.state !== 'running' || this.vol.sfx <= 0) return;
     const now = this.ctx.currentTime;
-    const gap = { break: 0.028, explode: 0.05, laser: 0.08, wall: 0.03, hit: 0.03, clink: 0.04, shard: 0.04, pure: 0.1, crit: 0.06, arc: 0.06, snap: 0.2 }[name] ?? 0.02;
+    const gap = { break: 0.028, explode: 0.05, laser: 0.08, wall: 0.03, hit: 0.03, clink: 0.04, shard: 0.04, pure: 0.1, crit: 0.06, arc: 0.06, snap: 0.2, catch: 0.05, collapse: 0.12 }[name] ?? 0.02;
     if (now - (this.last[name] ?? -1) < gap) return;
     this.last[name] = now;
     const vary = 1 + (Math.random() - 0.5) * 0.03;
@@ -187,6 +187,26 @@ export class AudioEngine {
       pure: () => this.ping(this.note(7), 0.09, 0.2),
       crit: () => { this.ping(this.note(7), 0.16, 0.3); this.tone(300, 0.12, { type: 'square', to: 900, gain: 0.05, lp: 3000 }); },
       arc: () => { this.tone(1400 * vary, 0.14, { type: 'sawtooth', to: 260, gain: 0.07, lp: 4200 }); this.noise(0.12, { freq: 5200, q: 3, gain: 0.1 }); },
+      swing: () => this.noise(0.09, { freq: 900, to: 2600, q: 1.2, gain: 0.07 }),
+      struck: () => {
+        this.tone(150, 0.16, { type: 'triangle', to: 70, gain: 0.4 });
+        this.noise(0.07, { freq: 3400, gain: 0.16 });
+        this.ping(this.note(e.perfect ? 9 : 5), 0.2, e.perfect ? 0.5 : 0.28);
+        if (e.perfect) this.ping(this.note(12), 0.14, 0.5, 0.05);
+      },
+      echo: () => this.tone(this.note(4), 0.4, { to: this.note(9), gain: 0.07, at: 0.05 }),
+      run: () => { for (let i = 0; i < Math.min(12, e.n); i++) this.ping(this.note(i + 2), 0.1, 0.2, i * 0.045); },
+      edge: () => run([7, 5, 9], 0.05, 0.1, 0.2),
+      collapse: () => {
+        this.noise(0.35, { type: 'lowpass', freq: 700, to: 120, gain: 0.12 + Math.min(0.2, e.n * 0.02) });
+        if (e.n >= 3) this.tone(this.note(7), 0.5, { type: 'triangle', to: this.note(0), gain: 0.1 });
+      },
+      catch: () => { this.tone(210 * vary, 0.1, { type: 'triangle', to: 150, gain: 0.2 }); this.ping(this.note(6), 0.13, 0.2); },
+      prism: () => { for (let i = 0; i < 5; i++) this.ping(1500 + i * 420, 0.08, 0.22, i * 0.018); },
+      gild: () => run([9, 11, 14], 0.04, 0.1, 0.5),
+      switch: () => { this.ping(620, 0.2, 0.08); this.noise(0.5, { type: 'lowpass', freq: 300, to: 2400, gain: 0.2 }); run([0, 4, 7], 0.09, 0.14, 0.5); },
+      flight: () => run([4, 6, 8, 11].slice(0, 2 + (e.n >= 10) + (e.n >= 18)), 0.05, 0.13, 0.35),
+      chain: () => run([2, 5, 7, 9, 12].slice(0, 3 + (e.n >= 12) + (e.n >= 20)), 0.06, 0.13, 0.4),
       relic: () => run([0, 4, 7, 9], 0.06, 0.16, 0.5),
       milestone: () => run([4, 7, 9], 0.09, 0.14, 0.4),
       snap: () => { this.noise(0.25, { freq: 6000, to: 3000, q: 2, gain: 0.08 }); this.ping(this.note(8), 0.07, 0.3); },
@@ -202,7 +222,11 @@ export class AudioEngine {
       bad: () => run([4, 1, -2], 0.08, 0.13),
       expire: () => this.tone(420, 0.16, { type: 'triangle', to: 260, gain: 0.08 }),
       shard: () => this.ping(this.note(9 + Math.floor(Math.random() * 3)), 0.07, 0.14),
-      combo: () => run([e.mult ?? 1, (e.mult ?? 1) + 2, (e.mult ?? 1) + 4], 0.05, 0.12, 0.3),
+      combo: () => { // each step is longer and higher than the last
+        const m = e.mult ?? 2;
+        run(Array.from({ length: 2 + (m >> 1) }, (_, i) => m + i * 2), 0.05, 0.12, 0.25 + m * 0.05);
+        if (m >= 6) this.tone(this.note(0, -1), 0.7, { type: 'sawtooth', gain: 0.07, lp: 1600 });
+      },
       ready: () => run([4, 7, 4, 7], 0.09, 0.12),
       mania: () => {
         this.tone(90, 0.7, { type: 'sawtooth', to: 900, gain: 0.16, lp: 2400 });

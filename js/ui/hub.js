@@ -10,6 +10,7 @@ import { BOSS_ORDER, BOSSES } from '../game/boss.js';
 import { dailyFor, contestOf } from '../game/session.js';
 import { eventOn, eventOrder } from '../meta/progress.js';
 import { levelOf } from '../meta/level.js';
+import { timing } from '../meta/coach.js';
 import { weekIndex, weekStart, daysBetween, shortDate, left } from '../meta/dates.js';
 import { fmt, esc, plural, clockTime, icon, star, stars, gems, xpTag, pay, art, artFill, portrait, spec, claim, meter, tag, empty, top, tabs, task, rarity, sourceOf } from './kit.js';
 
@@ -176,7 +177,7 @@ export const HUB = {
     const s = d.stats;
     const h = Math.floor(s.time / 3600);
     const cells = [
-      ['Time played', `${h ? `${h}h ` : ''}${Math.floor((s.time % 3600) / 60)}m`], ['Runs', s.runs], ['Paddle touches', s.touches], ['Critical hits', s.crits], ['Mania triggered', s.manias], ['Power-ups caught', s.powerups],
+      ['Time played', `${h ? `${h}h ` : ''}${Math.floor((s.time % 3600) / 60)}m`], ['Runs', s.runs], ['Paddle touches', s.touches], ['Strikes', s.strikes], ['Perfects', s.perfects], ['Strike timing', timing(s) === null ? '–' : `${timing(s)}%`], ['Most bricks in one trip', s.bestFlight], ['Longest chain', s.bestChain], ['Longest combo', s.maxCombo], ['Bricks undercut', s.falls], ['Falling bricks caught', s.catches], ['Edge saves', s.edges], ['Critical hits', s.crits], ['Mania triggered', s.manias], ['Power-ups caught', s.powerups],
       ['Shards caught', s.shards], ['Explosions', s.explosions], ['Gold hoops', s.hoops], ['Secret bricks', s.secrets], ['Relics', s.relics], ['Lives lost', s.livesLost],
       ['Deepest endless row', s.bestDepth], ['Most walls, time attack', s.bestBoards], ['Daily walls', s.dailies], ['Daily tasks', s.quests], ['Weeks entered', s.weeks], ['Duels won', s.duels],
     ];

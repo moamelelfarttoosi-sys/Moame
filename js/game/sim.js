@@ -4,6 +4,7 @@
 import {
   W, H, COLS, CELL_W, CELL_H, GRID_X, GRID_Y, PADDLE_Y, PADDLE_W, PADDLE_H, BALL_R,
   BREACH_Y, MAX_BALLS, COMBO_TIME, COMBO_STEP, MAX_MULT, MANIA_TIME, PURE,
+  SWING, LATE, WHIFF, PERFECT, EDGE, RUN, MAX_FALL,
 } from '../core/config.js';
 import { clamp, circleBox, circleCircle, circleRotatedBox, bounce } from '../core/physics.js';
 import { makeRng } from '../core/rng.js';
@@ -13,6 +14,8 @@ import { makeRow } from '../data/procgen.js';
 import { createBoss } from './boss.js';
 
 const TAU = Math.PI * 2;
+// Bricks that hang on their own: they hold nothing up and never fall.
+const FREE = new Set(['slider', 'hidden', 'porcelain']);
 let nextId = 1;
 
 export class Sim {
@@ -44,10 +47,14 @@ export class Sim {
       bricks: 0, touches: 0, maxCombo: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0,
       explosions: 0, hoops: 0, secrets: 0, boards: 0, depth: 0,
       pures: 0, crits: 0, specials: 0, ices: 0, arcs: 0, relics: 0, portals: 0, kinds: {},
+      swings: 0, strikes: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0,
     };
 
     const pw = PADDLE_W * (this.mods.paddle ?? 1);
-    this.paddle = { x: W / 2, vx: 0, w: pw, baseW: pw, h: PADDLE_H, cracks: 0, healT: 0, hurtT: 0, chillT: 0, hitT: 9 };
+    this.paddle = { x: W / 2, vx: 0, w: pw, baseW: pw, h: PADDLE_H, cracks: 0, healT: 0, hurtT: 0, chillT: 0, hitT: 9, swingT: 0, whiffT: 0 };
+    this.flight = 0; // bricks broken since a ball last left the paddle
+    this.chain = { n: 0, t: 0, x: 0, y: 0 }; // bricks broken by other bricks, in one burst
+    this.glass = [];
     this.decks = [{ y: PADDLE_Y, dir: -1 }];
     if (this.mods.twin) this.decks.push({ y: H - PADDLE_Y, dir: 1 });
     this.target = W / 2;
@@ -96,6 +103,9 @@ export class Sim {
     this.ents = (board.ents ?? []).map(e => ({ ...e, x0: e.x, y0: e.y, a: 0, t: 0, hitT: 9 }));
     if (board.boss) this.boss = createBoss(board.boss, this);
     this.descend = this.mods.descend ?? 0;
+    this.glass.length = 0;
+    this.unsettled = false;
+    if (!this.cfg.endless) this.findAnchors();
     if (this.cfg.endless) this.fillEndless();
     this.total = this.bricks.filter(b => b.need).length;
     this.remaining = this.total;
@@ -147,6 +157,8 @@ export class Sim {
       if (p) this.addBrick(p.type, GRID_X + (c + 0.5) * CELL_W, y, { c, r: -depth, color: p.color });
     });
     this.lastRowY0 = y - this.scrollY;
+    // Slider rows hold nothing up, so the row below one hangs by itself.
+    if (depth % 12 === 10) for (const b of this.bricks) if (b.r === -depth) b.anchor = 'top';
     this.stats.depth = Math.max(0, depth - 6);
     if (depth > 6 && (depth - 6) % 10 === 0) this.emit('milestone', { depth: depth - 6 });
     if (!this.cfg.oneLife && depth > 6 && (depth - 6) % 25 === 0) {
@@ -175,13 +187,49 @@ export class Sim {
       this.emit('launch', { x: this.paddle.x, y: PADDLE_Y });
       return true;
     }
+    const swung = this.swing();
     if (this.heat >= 100 && this.mania <= 0) {
       this.mania = MANIA_TIME;
       this.stats.manias++;
       this.emit('mania', { x: this.paddle.x, y: PADDLE_Y });
       return true;
     }
-    return false;
+    return swung;
+  }
+
+  // A press timed to the bounce is a Strike. Early presses stay live for a
+  // moment; a press just after the bounce still counts.
+  swing() {
+    const p = this.paddle;
+    if (p.whiffT > 0 || p.swingT > 0) return false;
+    this.stats.swings++;
+    const late = this.balls.filter(b => !b.stuck && !b.echo && !b.charge && b.landT < LATE);
+    if (late.length) {
+      for (const b of late) this.strike(b, b.landOff);
+      return true;
+    }
+    p.swingT = SWING;
+    this.emit('swing', { x: p.x, y: PADDLE_Y });
+    return true;
+  }
+
+  strike(b, off) {
+    const p = this.paddle;
+    const perfect = Math.abs(off) < PERFECT;
+    b.charge = perfect ? 2 : 1;
+    p.swingT = 0;
+    this.stats.strikes++;
+    this.comboT = COMBO_TIME; // a Strike keeps the combo alive across the empty air
+    this.addHeat(perfect ? 6 : 3);
+    this.emit('struck', { x: b.x, y: b.y, perfect });
+    this.home(b);
+    if (!perfect) return;
+    this.stats.perfects++;
+    if (this.mods.twin || this.balls.length >= MAX_BALLS) return;
+    // The echo leaves from the opposite side of the field and lasts one flight.
+    const echo = this.addBall({ ...b, id: nextId++, x: clamp(W - b.x, b.r, W - b.r), vx: -b.vx, spin: -b.spin, charge: 1, crit: false, echo: true, landT: 9 });
+    if (Math.abs(b.x - W / 2) < 70) this.turn(echo, b.x < W / 2 ? 0.45 : -0.45);
+    this.emit('echo', { x: echo.x, y: echo.y });
   }
 
   release(b, angle = null) {
@@ -197,7 +245,7 @@ export class Sim {
   addBall(props) {
     const b = {
       id: nextId++, x: W / 2, y: 0, vx: 0, vy: 0, r: BALL_R, small: false, stuck: false, offset: 0, deck: 0,
-      heldT: 0, spin: 0, chill: 0, idle: 0, portT: 0, bossT: 0, lastBlast: 0, ...props,
+      heldT: 0, spin: 0, chill: 0, idle: 0, portT: 0, bossT: 0, lastBlast: 0, charge: 0, landT: 9, landOff: 0, ...props,
     };
     this.balls.push(b);
     return b;
@@ -231,6 +279,7 @@ export class Sim {
     if (this.fx.rush) s *= 1.28;
     if (this.mania > 0) s *= 1.12;
     if (b.chill > 0) s *= 0.68;
+    if (b.charge) s *= 1.22;
     return clamp(s, 220, 860);
   }
 
@@ -240,6 +289,8 @@ export class Sim {
     b.portT = Math.max(0, b.portT - dt);
     b.bossT = Math.max(0, b.bossT - dt);
     b.idle += dt;
+    b.landT += dt;
+    if (b.echo && b.vy > 0 && b.y > PADDLE_Y - 60) return this.endEcho(b);
     const wantR = (b.small ? 6 : BALL_R) * (this.fx.giant ? 2 : 1);
     b.r += clamp(wantR - b.r, -40 * dt, 40 * dt);
 
@@ -279,6 +330,11 @@ export class Sim {
       this.hitEnts(b);
       if (this.boss) this.boss.hitBall(b);
     }
+  }
+
+  endEcho(b) {
+    b.dead = true;
+    this.emit('echoEnd', { x: b.x, y: b.y });
   }
 
   setSpeed(b, s) {
@@ -382,6 +438,7 @@ export class Sim {
   }
 
   hitDecks(b) {
+    if (b.echo) return;
     const p = this.paddle;
     this.decks.forEach((deck, i) => {
       const toward = b.vy * deck.dir < 0;
@@ -400,6 +457,13 @@ export class Sim {
         this.emit('pure', { x: b.x, y: deck.y });
       }
       this.rally += 5;
+      this.endFlight(b.x, deck.y);
+      if (Math.abs(off) > EDGE) {
+        this.stats.edges++;
+        this.addHeat(4);
+        this.addScore(100, b.x, deck.y);
+        this.emit('edge', { x: b.x, y: deck.y });
+      }
       if (this.fx.grip) {
         Object.assign(b, { stuck: true, caught: true, heldT: 0, offset: b.x - p.x, deck: i, spin: 0 });
         this.emit('grip', { x: b.x, y: deck.y });
@@ -411,6 +475,10 @@ export class Sim {
         b.vy = Math.cos(a) * s * deck.dir;
         b.spin = clamp(p.vx / 1400, -1, 1) * 0.85 * -deck.dir;
         this.emit('paddle', { x: b.x, y: deck.y, spin: b.spin });
+        b.charge = 0;
+        b.landT = 0;
+        b.landOff = off;
+        if (p.swingT > 0) this.strike(b, off);
       }
       if (this.touchesLeft !== null) {
         this.touchesLeft--;
@@ -419,9 +487,23 @@ export class Sim {
     });
   }
 
+  // With a handful of bricks left, a Strike seeks one out, so finishing is a skill.
+  home(b) {
+    if (this.objective.type !== 'clear' || this.boss || this.remaining > 6 || this.mods.gravity) return;
+    const dir = Math.sign(b.vy);
+    const near = this.bricks.filter(o => o.alive && o.need && !o.falling && !o.ghost && (o.y - b.y) * dir > 60)
+      .map(o => ({ o, d: Math.abs(Math.atan2(o.x - b.x, Math.abs(o.y - b.y)) - Math.atan2(b.vx, Math.abs(b.vy))) })).sort((p, q) => p.d - q.d)[0];
+    if (!near || near.d > 0.6) return;
+    const s = Math.hypot(b.vx, b.vy);
+    const a = clamp(Math.atan2(near.o.x - b.x, Math.abs(near.o.y - b.y)), -1.2, 1.2);
+    b.vx = Math.sin(a) * s;
+    b.vy = Math.cos(a) * s * dir;
+    b.spin = 0;
+  }
+
   // When only a few bricks remain and the player keeps missing, lean the shot.
   assist(b, a, deck) {
-    if (this.objective.type !== 'clear' || this.remaining > 4 || this.sinceBreak < 7 || this.boss) return a;
+    if (this.objective.type !== 'clear' || this.remaining > 4 || this.sinceBreak < 4 || this.boss) return a;
     let best = null;
     for (const br of this.bricks) {
       if (!br.alive || !br.need) continue;
@@ -456,6 +538,11 @@ export class Sim {
     b.spin *= 0.5;
     if (this.fx.blast) this.explode(b.x, b.y, 62, 1);
     let n = this.fx.giant ? 2 : 1;
+    if (b.charge && bestBrick.type !== 'steel') {
+      n += b.charge;
+      if (bestBrick.type === 'clay') this.glazeRun(bestBrick, RUN[b.charge]);
+      b.charge = 0;
+    }
     if (b.crit && bestBrick.type !== 'steel') {
       b.crit = false;
       n++;
@@ -466,6 +553,32 @@ export class Sim {
     }
     if (bestBrick.alive) this.damage(bestBrick, n, 'ball', b);
     if (bestBrick.type !== 'steel') b.idle = 0;
+  }
+
+  // Do two bricks share an edge?
+  touching(a, b) {
+    const dx = Math.abs(a.x - b.x);
+    const dy = Math.abs(a.y - b.y);
+    return (dy < 6 && dx < (a.w + b.w) / 2 + 4) || (dx < a.w * 0.6 && dy < (a.h + b.h) / 2 + 4);
+  }
+
+  // The hit spreads through touching clay of the same glaze, nearest first.
+  glazeRun(from, reach) {
+    const found = [from];
+    const seen = new Set(found);
+    const steps = new Map([[from, 0]]);
+    for (let i = 0; i < found.length && found.length <= reach; i++) {
+      for (const o of this.bricks) {
+        if (found.length > reach) break;
+        if (seen.has(o) || !o.alive || o.falling || o.type !== 'clay' || o.color !== from.color || !this.touching(found[i], o)) continue;
+        seen.add(o);
+        found.push(o);
+        steps.set(o, steps.get(found[i]) + 1);
+        this.queue.push({ t: steps.get(o) * 0.045, brick: o, n: 1, src: 'run' });
+      }
+    }
+    this.stats.bestRun = Math.max(this.stats.bestRun, found.length);
+    if (found.length > 1) this.emit('run', { x: from.x, y: from.y, n: found.length, color: from.color });
   }
 
   hitEnts(b) {
@@ -527,7 +640,7 @@ export class Sim {
       this.emit('clink', { x: br.x, y: br.y });
       return;
     }
-    if (br.type === 'porcelain' && src === 'laser') return;
+    if (br.type === 'porcelain' && (src === 'laser' || src === 'glass' || src === 'fall')) return;
     if (br.type === 'ice') {
       if (ball) ball.chill = 1.1;
       if (src === 'blast') n = 99;
@@ -541,11 +654,12 @@ export class Sim {
       this.emit('hit', { x: br.x, y: br.y, brick: br, combo: this.combo });
       return;
     }
-    this.breakBrick(br, src);
+    this.breakBrick(br, src, ball);
   }
 
-  breakBrick(br, src) {
+  breakBrick(br, src, ball) {
     br.alive = false;
+    this.unsettled = true;
     br.hp = 0;
     if (br.need && !br.minion) this.remaining--;
     this.emit('break', { x: br.x, y: br.y, brick: br, combo: this.combo, src });
@@ -559,11 +673,16 @@ export class Sim {
     if (br.type === 'ice') this.stats.ices++;
     this.combo++;
     this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
-    if (this.combo % COMBO_STEP === 0 && this.mult() <= MAX_MULT) {
-      this.emit('combo', { x: br.x, y: br.y, mult: this.mult(), combo: this.combo });
+    // Each multiplier step is a named milestone; past the top one, every thirtieth brick.
+    const top = COMBO_STEP * (MAX_MULT - 1);
+    if (this.combo % COMBO_STEP === 0 && (this.combo <= top || (this.combo - top) % 30 === 0)) {
+      this.score += 100 * this.mult();
+      this.emit('combo', { x: br.x, y: br.y, mult: this.mult(), combo: this.combo, pts: 100 * this.mult() });
     }
+    this.flight++;
+    if (src !== 'ball' && src !== 'laser' && src !== 'strike') Object.assign(this.chain, { n: this.chain.n + 1, t: 0.4, x: br.x, y: Math.min(br.y, 700) });
     this.addHeat(2.4 + this.mult() * 0.3);
-    this.addScore(br.again ? br.pts / 2 : br.pts, br.x, br.y);
+    this.addScore((br.again ? br.pts / 2 : br.pts) * (br.gilt ? 3 : 1), br.x, br.y);
 
     if (br.type === 'powder') this.queue.push({ t: 0.07, x: br.x, y: br.y, r: 82, n: 2 });
     if (br.type === 'fuse') {
@@ -583,6 +702,28 @@ export class Sim {
       near.forEach(({ o }, i) => this.queue.push({ t: 0.05 + i * 0.05, brick: o, n: 1, src: 'arc' }));
       this.stats.arcs += near.length;
       this.emit('arc', { x: br.x, y: br.y, to: near.map(({ o }) => [o.x, o.y]) });
+    }
+    if (br.type === 'prism') {
+      // Splinters fan out along the ball's path, or in all directions without one.
+      const a0 = ball ? Math.atan2(-ball.vy, -ball.vx) : this.rng.range(0, TAU);
+      for (let i = 0; i < 5; i++) {
+        const a = a0 + (ball ? (i - 2) * 0.42 : (i / 5) * TAU);
+        this.glass.push({ x: br.x, y: br.y, vx: Math.cos(a) * 640, vy: Math.sin(a) * 640, t: 0 });
+      }
+      this.emit('prism', { x: br.x, y: br.y });
+    }
+    if (br.type === 'gilder') {
+      const near = this.bricks.filter(o => o.alive && !BRICKS[o.type].optional && Math.hypot(o.x - br.x, (o.y - br.y) * 1.6) < 125);
+      for (const o of near) o.gilt = true;
+      this.emit('gild', { x: br.x, y: br.y, to: near.map(o => [o.x, o.y]) });
+    }
+    if (br.type === 'switch') {
+      for (const o of this.bricks) {
+        if (!o.alive || o.type !== 'steel') continue;
+        Object.assign(o, { type: 'clay', color: 1, pts: BRICKS.clay.pts, bornT: 0 });
+        if (o.anchor === 'steel') o.anchor = null;
+      }
+      this.emit('switch', { x: br.x, y: br.y });
     }
     if (br.type === 'chest') {
       this.pickups.push({ relic: true, x: br.x, y: br.y, vx: 0, vy: 130, t: 0 });
@@ -639,6 +780,134 @@ export class Sim {
     if (before < 100 && this.heat >= 100) this.emit('ready', {});
   }
 
+  // Everything broken between two returns pays a growing bonus.
+  endFlight(x, y) {
+    const n = this.flight;
+    this.flight = 0;
+    this.stats.bestFlight = Math.max(this.stats.bestFlight, n);
+    if (n < 6) return;
+    const pts = Math.min(30, n) ** 2 * 5;
+    this.score += pts;
+    this.emit('flight', { x, y, n, pts });
+  }
+
+  updateChain(dt) {
+    const c = this.chain;
+    if (!c.n || (c.t -= dt) > 0) return;
+    this.stats.bestChain = Math.max(this.stats.bestChain, c.n);
+    if (c.n >= 6) {
+      const pts = c.n * 30;
+      this.score += pts;
+      this.emit('chain', { x: c.x, y: c.y, n: c.n, pts });
+    }
+    c.n = 0;
+  }
+
+  // ---- Structure ----------------------------------------------------------
+
+  hangs(b) {
+    return b.alive && !b.falling && !b.orbit && !FREE.has(b.type);
+  }
+
+  // Split the wall into connected pieces.
+  pieces() {
+    const left = new Set(this.bricks.filter(b => this.hangs(b)));
+    const out = [];
+    for (const first of left) {
+      left.delete(first);
+      const piece = [first];
+      for (let i = 0; i < piece.length; i++) {
+        for (const o of left) {
+          if (!this.touching(piece[i], o)) continue;
+          left.delete(o);
+          piece.push(o);
+        }
+      }
+      out.push(piece);
+    }
+    return out;
+  }
+
+  // Each piece of a new wall hangs from its own top row. Steel is bolted in place.
+  findAnchors() {
+    for (const piece of this.pieces()) this.settle(piece);
+    for (const b of this.bricks) if (b.type === 'steel') b.anchor ??= 'steel';
+  }
+
+  settle(piece) {
+    const top = Math.min(...piece.map(b => b.y));
+    for (const b of piece) if (b.y < top + 4) b.anchor = 'top';
+  }
+
+  // Whatever was cut off from its anchors falls.
+  dropLoose() {
+    if (!this.unsettled) return;
+    this.unsettled = false;
+    if (this.mods.twin) return;
+    for (const piece of this.pieces()) {
+      if (piece.some(b => b.anchor || (this.cfg.endless && b.r === 1 - this.rowSerial))) continue;
+      if (piece.length > MAX_FALL) this.settle(piece);
+      else this.drop(piece);
+    }
+  }
+
+  drop(piece) {
+    let x = 0;
+    let y = 0;
+    for (const b of piece) {
+      x += b.x / piece.length;
+      y += b.y / piece.length;
+      b.falling = { wait: 0.16 + this.rng.next() * 0.1, vy: 0, a: 0, va: this.rng.range(-1.6, 1.6) };
+      b.ghost = false;
+    }
+    this.sinceBreak = 0;
+    this.stats.falls += piece.length;
+    this.emit('collapse', { x, y, n: piece.length });
+  }
+
+  fallBrick(b, dt) {
+    const f = b.falling;
+    b.vx = 0;
+    if ((f.wait -= dt) > 0) return;
+    f.vy = Math.min(900, f.vy + 1150 * dt);
+    b.y += f.vy * dt;
+    f.a += f.va * dt;
+    if (!b.alive || this.state !== 'play') return;
+    const p = this.paddle;
+    if (b.y + b.h / 2 > PADDLE_Y - PADDLE_H / 2 && b.y < PADDLE_Y + 10 && Math.abs(b.x - p.x) < p.w / 2 + b.w / 2) {
+      this.stats.catches++;
+      this.addHeat(3);
+      this.addScore(100, b.x, PADDLE_Y - 20);
+      this.emit('catch', { x: b.x, y: PADDLE_Y - 12 });
+      this.breakBrick(b, 'catch');
+      return;
+    }
+    const under = this.bricks.find(o => o.alive && !o.falling && !o.ghost && !FREE.has(o.type) && Math.abs(o.x - b.x) < (o.w + b.w) / 2 - 8 && b.y < o.y && b.y + b.h / 2 > o.y - o.h / 2);
+    if (under) {
+      this.damage(under, 1, 'fall');
+      this.breakBrick(b, 'fall');
+    } else if (b.y > H - 14) this.breakBrick(b, 'floor');
+  }
+
+  updateGlass(dt) {
+    for (const s of this.glass) {
+      s.t += dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (s.x < 0 || s.x > W) s.vx *= -1;
+      if (s.y < 0 || s.y > PADDLE_Y || s.t > 1.2) s.dead = true;
+      const hit = !s.dead && s.t > 0.03 && this.bricks.find(b => b.alive && !b.ghost && b.type !== 'porcelain' && Math.abs(b.x - s.x) < b.w / 2 && Math.abs(b.y - s.y) < b.h / 2);
+      if (hit) {
+        s.dead = true;
+        this.damage(hit, 1, 'glass');
+      } else if (this.boss?.contains(s.x, s.y)) {
+        s.dead = true;
+        this.boss.hurt(0.34, s.x, s.y);
+      }
+    }
+    this.glass = this.glass.filter(s => !s.dead);
+  }
+
   // ---- Power-ups ----------------------------------------------------------
 
   power(kind) {
@@ -657,7 +926,7 @@ export class Sim {
     if (kind === 'clock' && this.timeLeft !== null) this.timeLeft += 8;
     if (kind === 'stoke') this.addHeat(35);
     if (kind === 'split') {
-      for (const b of [...this.balls]) {
+      for (const b of this.balls.filter(o => !o.echo)) {
         for (const a of [-0.38, 0.38]) {
           if (this.balls.length >= MAX_BALLS) break;
           const copy = this.addBall({ ...b, id: nextId++, stuck: false, caught: false, spin: 0 });
@@ -846,6 +1115,10 @@ export class Sim {
       br.y = y;
       return;
     }
+    if (br.falling) {
+      this.fallBrick(br, dt);
+      return;
+    }
     br.y = br.y0 + this.scrollY;
     if (br.type === 'slider') {
       const next = br.x + br.vx * dt;
@@ -881,11 +1154,11 @@ export class Sim {
           const blocked = !ghost && this.balls.some(b => circleBox(b.x, b.y, b.r + 2, br.x, br.y, br.w / 2, br.h / 2));
           if (!blocked) br.ghost = ghost;
         }
-      } else if (br.type === 'heart' && this.started && br.t > 6) {
+      } else if (br.type === 'heart' && !br.falling && this.started && br.t > 6) {
         br.t = 0;
         this.refire(br);
       }
-      if (br.need && !br.orbit && br.y + br.h / 2 > BREACH_Y) breach = true;
+      if (br.need && !br.orbit && !br.falling && br.y + br.h / 2 > BREACH_Y) breach = true;
     }
     if (breach) this.breach();
     if (this.bricks.length > 260) this.bricks = this.bricks.filter(b => b.alive || b.y < BREACH_Y);
@@ -894,18 +1167,18 @@ export class Sim {
 
   refire(heart) {
     const near = this.bricks.filter(b => !b.alive && b.need && !b.orbit && b.type !== 'heart' && b.type !== 'slider'
-      && Math.abs(b.x - heart.x) < CELL_W * 1.5 && Math.abs(b.y - heart.y) < CELL_H * 1.5
-      && !this.balls.some(o => circleBox(o.x, o.y, o.r + 4, b.x, b.y, b.w / 2, b.h / 2)));
+      && Math.abs(b.x - heart.x) < CELL_W * 1.5 && Math.abs(b.y0 - heart.y0) < CELL_H * 1.5
+      && !this.balls.some(o => circleBox(o.x, o.y, o.r + 4, b.x, b.y0 + this.scrollY, b.w / 2, b.h / 2)));
     if (!near.length) return;
     const b = this.rng.pick(near);
-    Object.assign(b, { alive: true, hp: b.max, again: true, bornT: 0, hitT: 9, ghost: false });
+    Object.assign(b, { alive: true, hp: b.max, again: true, bornT: 0, hitT: 9, ghost: false, falling: null, y: b.y0 + this.scrollY });
     this.remaining++;
     this.emit('regrow', { x: b.x, y: b.y, fx: heart.x, fy: heart.y });
   }
 
   breach() {
     for (const br of this.bricks) {
-      if (br.alive && !br.orbit && br.y > BREACH_Y - 230) {
+      if (br.alive && !br.orbit && !br.falling && br.y > BREACH_Y - 230) {
         br.alive = false;
         if (br.need) this.remaining--;
         this.emit('break', { x: br.x, y: br.y, brick: br, combo: 0, src: 'breach' });
@@ -970,6 +1243,11 @@ export class Sim {
     const p = this.paddle;
     const before = p.x;
     p.hitT += dt;
+    p.whiffT = Math.max(0, p.whiffT - dt);
+    if (p.swingT > 0 && (p.swingT -= dt) <= 0) {
+      p.swingT = 0;
+      p.whiffT = WHIFF;
+    }
     p.hurtT = Math.max(0, p.hurtT - dt);
     p.chillT = Math.max(0, p.chillT - dt);
     if (p.cracks && (p.healT += dt) > 12) {
@@ -1012,6 +1290,7 @@ export class Sim {
   loseLife(reason) {
     this.stats.livesLost++;
     this.combo = 0;
+    this.flight = 0;
     this.fx = {};
     this.lasers.length = 0;
     this.shots.length = 0;
@@ -1038,12 +1317,14 @@ export class Sim {
 
   win() {
     if (this.state !== 'play') return;
+    this.endFlight(this.paddle.x, PADDLE_Y);
     this.state = 'won';
     this.mania = 0;
     this.emit('won', {});
   }
 
   nextBoard() {
+    this.endFlight(W / 2, 640);
     this.stats.boards++;
     const next = this.cfg.nextBoard?.(++this.boardIndex, this);
     if (!next) return false;
@@ -1071,6 +1352,11 @@ export class Sim {
     return this.total ? clamp(1 - this.remaining / this.total, 0, 1) : 0;
   }
 
+  // The wall is as good as down: what is left of it is already in the air.
+  lastFalling() {
+    return !this.boss && !this.cfg.endless && this.objective.type === 'clear' && this.bricks.every(b => !b.alive || !b.need || b.falling);
+  }
+
   checkFlow(dt) {
     if (this.state !== 'play') return;
     const o = this.objective;
@@ -1090,14 +1376,19 @@ export class Sim {
         else this.lose('Time ran out.');
       }
     }
-    // Nobody should chase the last brick for ever: lightning thins it out.
-    if (o.type === 'clear' && !this.boss && !this.cfg.endless && this.sinceBreak > (this.remaining <= 6 ? 20 : 36)) {
+    // Nobody should chase the last brick for ever: it works loose and falls.
+    if (o.type === 'clear' && !this.boss && !this.cfg.endless && this.sinceBreak > (this.remaining <= 6 ? 9 : 24)) {
       const left = this.bricks.filter(b => b.alive && b.need);
       if (left.length) {
         const b = this.rng.pick(left);
-        this.emit('strike', { x: b.x, y: b.y });
-        this.damage(b, 1, 'strike');
-        this.sinceBreak = 14;
+        if (this.hangs(b) && !this.mods.twin) {
+          this.drop([b]);
+          this.sinceBreak = this.remaining <= 6 ? 5 : 20;
+        } else if (!b.falling) {
+          this.emit('strike', { x: b.x, y: b.y });
+          this.damage(b, 1, 'strike');
+          this.sinceBreak = this.remaining <= 6 ? 4 : 20;
+        }
       }
     }
   }
@@ -1126,12 +1417,18 @@ export class Sim {
     this.holdBalls(dt);
     for (const b of [...this.balls]) this.stepBall(b, dt);
     this.updateLasers(dt);
+    this.updateGlass(dt);
+    this.dropLoose();
+    this.updateChain(dt);
     this.updatePickups(dt);
     this.updateShots(dt);
     if (this.state === 'play') {
       this.balls = this.balls.filter(b => !b.dead);
       const done = this.boss ? this.boss.hp <= 0 : !this.cfg.endless && this.remaining <= 0;
-      if (!this.balls.length && !done) this.loseLife('No balls left.');
+      if (!done && !this.balls.some(b => !b.echo) && !this.lastFalling()) {
+        this.balls.length = 0;
+        this.loseLife('No balls left.');
+      }
     }
     this.checkFlow(dt);
   }

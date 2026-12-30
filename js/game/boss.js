@@ -22,11 +22,11 @@ export const BOSSES = {
     ],
   },
   lodestar: {
-    name: 'Lodestar', hp: 22, shape: 'circle', r: 62, y: 230, world: 2, pts: 5000,
+    name: 'Lodestar', hp: 18, shape: 'circle', r: 62, y: 230, world: 2, pts: 5000,
     phases: [
       { sway: [120, 9], orbit: ['steel', 2, 128, 1.1], attacks: { flip: 5, bolt: 3.6 } },
-      { sway: [170, 7], orbit: ['iron', 4, 132, -1.3], attacks: { flip: 4, bolt: 2.7 } },
-      { sway: [200, 5.6], orbit: ['powder', 6, 128, 1.6], attacks: { flip: 3, bolt: 2.1 } },
+      { sway: [170, 7], orbit: ['iron', 4, 132, -1.3], attacks: { flip: 4, bolt: 3 } },
+      { sway: [200, 5.6], orbit: ['powder', 6, 128, 1.6], attacks: { flip: 3.4, bolt: 2.7 } },
     ],
   },
   watch: {
@@ -200,7 +200,8 @@ class Boss {
     if (b.bossT > 0) return;
     b.bossT = 0.12;
     if (this.sim.fx.blast) this.sim.explode(b.x, b.y, 62, 1);
-    this.hurt(this.sim.mania > 0 ? 2 : this.sim.fx.giant ? 2 : 1, b.x, b.y);
+    this.hurt((this.sim.mania > 0 || this.sim.fx.giant ? 2 : 1) + b.charge, b.x, b.y);
+    if (this.open) b.charge = 0;
   }
 
   hurt(n, x, y) {

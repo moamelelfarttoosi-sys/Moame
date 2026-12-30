@@ -26,7 +26,7 @@ if (isMainThread) {
     for (let i = 0; i < SEEDS; i++) {
       const s = buildSession({ mode: 'classic', level });
       s.sim.rng = makeRng(i * 77 + 5);
-      playBot(s.sim, { seconds: 400 });
+      playBot(s.sim, { seconds: 400, strike: 0.3 }); // some Strikes, as a learning player would
       if (s.sim.state === 'won') wins.push(resultOf(s).score);
     }
     wins.sort((a, b) => a - b);

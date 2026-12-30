@@ -1,5 +1,5 @@
 // Draws a Sim and turns its events into particles, shake and floating text.
-import { W, H, PADDLE_Y, PADDLE_H, BREACH_Y, MAX_MULT } from '../core/config.js';
+import { W, H, PADDLE_Y, PADDLE_H, BREACH_Y, PERFECT, SWING } from '../core/config.js';
 import { POWERUPS } from '../data/powerups.js';
 import { ITEM } from '../data/items.js';
 import { GLAZES } from '../data/bricks.js';
@@ -10,7 +10,10 @@ import { drawBoss } from './bosses.js';
 
 const TAU = Math.PI * 2;
 const GAP = 3;
+const MATTER = { ice: 'glass', prism: 'glass', stone: 'heavy', iron: 'heavy', steel: 'heavy', chest: 'heavy', phase: 'energy', energy: 'energy', magnet: 'energy', repel: 'energy', switch: 'energy' };
+const TIERS = { 2: 'Double', 3: 'Triple', 4: 'Super', 6: 'Mega', 8: 'Legendary' }; // named multiplier steps
 
+const ECHO = { a: '#d8f8ff', b: '#5cc8ee' };
 export function drawBall(g, sprites, x, y, r, hot, trail) {
   const a = trail.b === 'prism' ? '#ffd0e4' : trail.a;
   const b = trail.b === 'prism' ? '#cc5288' : trail.b;
@@ -85,6 +88,8 @@ export class Renderer {
     this.flash = 0;
     this.banner = null;
     this.maniaGlow = 0;
+    this.stop = 0; // seconds of hit-stop left; the app holds the simulation meanwhile
+    this.swingT = 9;
     this.t = 0;
   }
 
@@ -125,11 +130,9 @@ export class Renderer {
     switch (e.t) {
       case 'break': {
         const b = e.brick;
-        fx.burst(this.shards, b, shardTint(b), e.src === 'blast' ? 1.5 : 1);
-        if ([10, 25, 50, 100].includes(e.combo) && e.src !== 'breach') {
-          fx.text(b.x, Math.max(60, b.y - 30), `${e.combo} combo`, ['#fff1d9', '#ffd36b', '#ff9a3a', '#ff6a8a'][[10, 25, 50, 100].indexOf(e.combo)], 24 + Math.min(16, e.combo * 0.3), 1.2);
-          fx.ring(b.x, b.y, 60 + e.combo * 2, '#ffd36b', 0.5, 8);
-        }
+        if (MATTER[b.type]) fx.matter(MATTER[b.type], b, shardTint(b), e.src === 'blast' ? 1.5 : 1);
+        else fx.burst(this.shards, b, shardTint(b), e.src === 'blast' ? 1.5 : 1);
+        if (b.gilt) fx.sparks(b.x, b.y, '#ffe08a', 8, 320);
         if (sim.mania > 0) fx.sparks(b.x, b.y, '#ffd36b', 5, 380);
         this.light(b.x, b.y, 90, 0.4);
         this.kick(1.6);
@@ -142,8 +145,42 @@ export class Renderer {
         fx.sparks(e.x, e.y - 8, this.trail.a, 6, 200);
         if (Math.abs(e.spin) > 0.35) fx.ring(e.x, e.y - 8, 34, this.trail.a, 0.3, 4);
         break;
-      case 'score': if (e.pts >= 200) fx.text(e.x, e.y, String(e.pts), e.pts >= 1000 ? '#ffd36b' : '#fff1d9', Math.min(34, 15 + Math.log2(e.pts / 50) * 2.6)); break;
-      case 'combo': this.say(e.mult >= MAX_MULT ? 'COMBO MASTER' : `×${e.mult}`, GLAZES[(e.mult - 1) % 6 === 2 ? 1 : (e.mult - 1) % 6], 84); break;
+      case 'score': fx.points(e.x, e.y, e.pts); break;
+      case 'combo': {
+        const color = ['#fff1d9', '#fff1d9', '#ffe08a', '#ffc23d', '#ff9a3a', '#ff9a3a', '#ff6a8a', '#ff6a8a', '#ffd36b'][e.mult];
+        this.say(TIERS[e.mult] ? `${TIERS[e.mult]} ×${e.mult}` : `×${e.mult}`, color, 50 + e.mult * 6);
+        if (TIERS[e.mult]) fx.ring(e.x, e.y, 60 + e.mult * 26, color, 0.5, 4 + e.mult);
+        if (e.mult >= 6) fx.sparks(e.x, e.y, color, 10 + e.mult * 2, 480);
+        break;
+      }
+      case 'swing': this.swingT = 0; break;
+      case 'struck': {
+        const color = e.perfect ? '#ffe08a' : '#fff1d9';
+        fx.text(e.x, e.y - 30, e.perfect ? 'Perfect' : 'Strike', color, e.perfect ? 32 : 24, 0.75);
+        fx.ring(e.x, e.y, e.perfect ? 92 : 58, color, 0.35, e.perfect ? 9 : 6);
+        fx.sparks(e.x, e.y, color, e.perfect ? 18 : 9, 420);
+        this.kick(e.perfect ? 5 : 3);
+        break;
+      }
+      case 'echo': fx.ring(e.x, e.y, 60, '#8fe8ff', 0.4, 6); break;
+      case 'echoEnd': fx.sparks(e.x, e.y, '#8fe8ff', 8, 160); break;
+      case 'run':
+        this.kick(2 + e.n * 0.5);
+        if (e.n >= 5 && !this.calm) this.stop = 0.045;
+        fx.ring(e.x, e.y, 40 + e.n * 12, GLAZES[e.color], 0.45, 7);
+        break;
+      case 'edge': fx.text(e.x, e.y - 34, 'Edge save', '#8fe8ff', 22, 0.8); break;
+      case 'collapse':
+        for (let i = fx.count(Math.min(12, e.n * 2)); i--;) fx.add({ kind: 'smoke', x: e.x + (Math.random() - 0.5) * 60 * Math.sqrt(e.n), y: e.y + (Math.random() - 0.5) * 40, vy: 30, s: 20, life: 0.6, color: '#e8c9a8' });
+        if (e.n >= 3) fx.text(e.x, e.y, `Undercut ×${e.n}`, '#ffd36b', 24 + Math.min(14, e.n), 1);
+        this.kick(2 + Math.min(8, e.n));
+        break;
+      case 'catch': fx.sparks(e.x, e.y, '#ffd36b', 8, 300); fx.ring(e.x, e.y, 34, '#ffd36b', 0.3, 5); break;
+      case 'prism': fx.ring(e.x, e.y, 70, '#d9c4f7', 0.35, 6); this.light(e.x, e.y, 200); break;
+      case 'gild': for (const [x, y] of e.to) fx.sparks(x, y, '#ffe08a', 4, 150); fx.ring(e.x, e.y, 125, '#ffd36b', 0.5, 7); break;
+      case 'switch': this.say('Steel released', '#8ff0e0', 56); fx.ring(e.x, e.y, 420, '#8ff0e0', 0.7, 10); this.kick(6); break;
+      case 'flight': fx.text(e.x, e.y - 74, `${e.n} in one trip  +${e.pts}`, e.n >= 15 ? '#ffd36b' : '#fff1d9', Math.min(34, 20 + e.n * 0.5), 1.3); break;
+      case 'chain': fx.text(e.x, Math.max(70, e.y - 40), `Chain ×${e.n}  +${e.pts}`, '#ffb36b', Math.min(38, 22 + e.n * 0.6), 1.2); break;
       case 'explode':
         fx.ring(e.x, e.y, e.r * 1.25, '#ffd36b', 0.42, 12);
         fx.sparks(e.x, e.y, '#ff9a3a', 16, 480);
@@ -212,6 +249,7 @@ export class Renderer {
 
   update(dt) {
     this.t += dt;
+    this.swingT += dt;
     this.fx.update(dt);
     this.shake *= Math.exp(-9 * dt);
     if (this.shake < 0.2) this.shake = 0;
@@ -248,14 +286,29 @@ export class Renderer {
     if (sim.descend || sim.cfg.endless) this.drawLine();
     this.drawTrails(sim, lead);
     if (sim.mods.dark || sim.boss?.def.dark) this.drawDark(sim, sim.boss ? 0.62 : 0.93);
+    if (this.banner) this.drawBanner(); // under the ball and drops, which must stay visible
     this.drawPickups(sim);
     this.drawHazards(sim);
     this.drawDecks(sim);
+    this.drawGlass(sim);
     for (const b of sim.balls) {
       const k = b.stuck ? 0 : lead;
       const x = b.x + b.vx * k;
       const y = b.y + b.vy * k;
-      drawBall(g, this.sprites, x, y, b.r, sim.mania > 0 || !!sim.fx.blast, this.trail);
+      if (b.echo) g.globalAlpha = 0.6;
+      drawBall(g, this.sprites, x, y, b.r, !b.echo && (sim.mania > 0 || !!sim.fx.blast), b.echo ? ECHO : this.trail);
+      g.globalAlpha = 1;
+      if (b.charge && !b.echo) {
+        const R = b.r + 6 + Math.sin(this.t * 22) * 1.5;
+        g.strokeStyle = b.charge > 1 ? '#ffe08a' : '#fff1d9';
+        g.lineWidth = b.charge > 1 ? 4 : 2.5;
+        for (let i = 0; i < 3; i++) {
+          const a = this.t * 14 + (i / 3) * TAU;
+          g.beginPath();
+          g.arc(x, y, R, a, a + 1.3);
+          g.stroke();
+        }
+      }
       if (b.chill > 0) {
         g.beginPath();
         g.arc(x, y, b.r + 4, 0, TAU);
@@ -273,7 +326,6 @@ export class Renderer {
       g.fillStyle = `rgba(255,236,190,${this.flash * 0.6})`;
       g.fillRect(-20, -20, W + 40, H + 40);
     }
-    if (this.banner) this.drawBanner();
   }
 
   drawBricks(sim) {
@@ -293,7 +345,25 @@ export class Renderer {
         g.drawImage(sprites.glow('#ff5a2a'), b.x - p * 1.6, b.y - p, p * 3.2, p * 2);
         g.globalCompositeOperation = 'source-over';
       }
+      const f = b.falling;
+      if (f) { // shakes loose, then tumbles
+        g.save();
+        g.translate(b.x + (f.wait > 0 ? Math.sin(this.t * 70 + b.id) * 2.5 : 0), b.y);
+        g.rotate(f.a);
+        g.drawImage(img, -w / 2, -h / 2, w, h);
+        g.restore();
+        g.globalAlpha = 1;
+        continue;
+      }
       g.drawImage(img, b.x - (w * k) / 2, b.y - (h * k) / 2, w * k, h * k);
+      if (b.gilt) {
+        roundRect(g, b.x - w / 2 + 1, b.y - h / 2 + 1, w - 2, h - 5, 5);
+        g.fillStyle = `rgba(255,205,70,${0.38 + 0.12 * Math.sin(this.t * 5 + b.x * 0.05)})`;
+        g.fill();
+        g.strokeStyle = '#fff0a8';
+        g.lineWidth = 2.5;
+        g.stroke();
+      }
       if (b.hitT < 0.09) {
         g.globalAlpha = 0.6 * (1 - b.hitT / 0.09);
         roundRect(g, b.x - (w * k) / 2, b.y - (h * k) / 2, w * k, h * k, 6);
@@ -301,6 +371,27 @@ export class Renderer {
         g.fill();
       }
       g.globalAlpha = 1;
+    }
+  }
+
+  drawGlass(sim) {
+    const { g } = this;
+    for (const s of sim.glass) {
+      const a = Math.atan2(s.vy, s.vx);
+      g.save();
+      g.translate(s.x, s.y);
+      g.rotate(a);
+      g.beginPath();
+      g.moveTo(13, 0);
+      g.lineTo(-6, 5);
+      g.lineTo(-20, 0);
+      g.lineTo(-6, -5);
+      g.fillStyle = '#f4ecff';
+      g.fill();
+      g.strokeStyle = '#a98be0';
+      g.lineWidth = 1.5;
+      g.stroke();
+      g.restore();
     }
   }
 
@@ -445,6 +536,7 @@ export class Renderer {
     for (const b of sim.balls) {
       seen.add(b.id);
       let t = this.trails.get(b.id);
+      const tone = b.echo ? ECHO : this.trail;
       if (!t) this.trails.set(b.id, (t = []));
       const x = b.x + (b.stuck ? 0 : b.vx * lead);
       const y = b.y + (b.stuck ? 0 : b.vy * lead);
@@ -454,8 +546,8 @@ export class Renderer {
       while (t.length > n) t.shift();
       for (let i = 1; i < t.length; i++) {
         const f = i / t.length;
-        const color = this.trail.b === 'prism' ? GLAZES[(i + Math.floor(this.t * 12)) % 6] : mix(this.trail.b, this.trail.a, f);
-        g.strokeStyle = rgba(hot ? mix('#ef3a1a', '#ffe08a', f) : color, f * 0.65);
+        const color = tone.b === 'prism' ? GLAZES[(i + Math.floor(this.t * 12)) % 6] : mix(tone.b, tone.a, f);
+        g.strokeStyle = rgba(hot && !b.echo ? mix('#ef3a1a', '#ffe08a', f) : b.charge > 1 ? '#ffe08a' : color, f * (b.echo ? 0.4 : 0.65));
         g.lineWidth = b.r * 1.7 * f;
         g.lineCap = 'round';
         g.beginPath();
@@ -604,7 +696,8 @@ export class Renderer {
         g.globalAlpha = 1;
       }
       const skin = p.chillT > 0 ? { a: '#eaffff', b: '#5fb9d0' } : this.skin;
-      drawPaddle(g, p.x, d.y, p.w, PADDLE_H, skin, { cracks: p.cracks, flip: d.dir > 0, squash: Math.max(0, 1 - p.hitT * 9) });
+      drawPaddle(g, p.x, d.y, p.w, PADDLE_H, skin, { cracks: p.cracks, flip: d.dir > 0, squash: Math.max(0, 1 - p.hitT * 9) - (p.swingT > 0 ? 2 : 0) });
+      if (sim.state === 'play') this.drawTiming(sim, d);
       if (sim.fx.laser) {
         g.fillStyle = '#e5482d';
         for (const s of [-1, 1]) {
@@ -622,6 +715,46 @@ export class Renderer {
         g.stroke();
         g.setLineDash([]);
       }
+    }
+  }
+
+  // The rim lights while a press would become a Strike. New players also get the word.
+  drawTiming(sim, d) {
+    const { g } = this;
+    const p = sim.paddle;
+    let t = Infinity;
+    for (const b of sim.balls) {
+      if (b.stuck || b.echo || b.vy * d.dir >= 0) continue;
+      const eta = (d.y - b.y) / b.vy;
+      if (eta > 0 && Math.abs(b.x + b.vx * eta - p.x) < p.w / 2 + 16) t = Math.min(t, eta);
+    }
+    if (p.whiffT > 0) return;
+    const near = t < 0.5 ? 1 - t / 0.5 : 0;
+    const live = t < SWING;
+    const y = d.y + d.dir * (PADDLE_H / 2 + 5);
+    if (near) {
+      const w = p.w * (live ? 1 : 0.25 + near * 0.6);
+      g.strokeStyle = live ? '#fff6c8' : `rgba(255,241,217,${near * 0.45})`;
+      g.lineWidth = live ? 5 : 3;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(p.x - w / 2 + 4, y);
+      g.lineTo(p.x + w / 2 - 4, y);
+      g.stroke();
+    }
+    // The sweet spot, where a Strike becomes a Perfect.
+    g.fillStyle = live ? '#ffc23d' : 'rgba(255,255,255,.5)';
+    roundRect(g, p.x - (p.w / 2) * PERFECT, d.y - 4, p.w * PERFECT, 5, 2.5);
+    g.fill();
+    if (this.teach && live) {
+      g.font = '800 30px Outfit, sans-serif';
+      g.textAlign = 'center';
+      g.lineWidth = 7;
+      g.strokeStyle = 'rgba(28,6,12,.8)';
+      const x = Math.max(80, Math.min(W - 80, p.x));
+      g.strokeText('Press now', x, d.y + 48);
+      g.fillStyle = '#ffe08a';
+      g.fillText('Press now', x, d.y + 48);
     }
   }
 

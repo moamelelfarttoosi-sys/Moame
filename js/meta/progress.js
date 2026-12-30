@@ -13,6 +13,7 @@ import { bestKey, contestOf } from '../game/session.js';
 import { makeRng, hashString } from '../core/rng.js';
 import { addDays, daysBetween, weekIndex, weekStart, mod } from './dates.js';
 import { levelOf, levelPay } from './level.js';
+import { MARKS, marksOf } from './coach.js';
 
 // Every figure a task or mission can ask about, from one finished run.
 export function runFacts(r) {
@@ -323,10 +324,11 @@ export class Progress extends Save {
     };
 
     const t = d.stats;
+    const marks = marksOf(s, t);
     t.runs++;
     t.time += result.time;
-    for (const k of ['bricks', 'touches', 'shards', 'powerups', 'manias', 'livesLost', 'explosions', 'hoops', 'secrets', 'crits', 'relics']) t[k] += s[k];
-    t.maxCombo = Math.max(t.maxCombo, s.maxCombo);
+    for (const k of ['bricks', 'touches', 'shards', 'powerups', 'manias', 'livesLost', 'explosions', 'hoops', 'secrets', 'crits', 'relics', 'strikes', 'swings', 'perfects', 'edges', 'falls', 'catches']) t[k] += s[k];
+    for (const [k] of MARKS) t[k] = Math.max(t[k], s[k]);
     t.bestScore = Math.max(t.bestScore, result.score);
     if (spec.mode === 'endless') t.bestDepth = Math.max(t.bestDepth, s.depth);
     if (spec.mode === 'time') t.bestBoards = Math.max(t.bestBoards, s.boards);
@@ -411,6 +413,6 @@ export class Progress extends Save {
     const g = this.grant({ shards, xp });
     for (const l of g.levels) rewards.push({ n: levelPay(l), why: `Level ${l} bonus` });
     for (const a of g.unlocked) rewards.push({ n: a.pay, why: `Achievement: ${a.name}` });
-    return { ...g, prevBest, isBest: counts && result.score > prevBest, rewards, earned: d.shards - had, quests, event, weekly, secrets };
+    return { ...g, prevBest, isBest: counts && result.score > prevBest, rewards, earned: d.shards - had, quests, event, weekly, secrets, marks };
   }
 }

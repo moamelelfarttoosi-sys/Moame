@@ -13,7 +13,8 @@ Guidance for AI assistants (Claude Code and others) working in this repository.
 ```
 index.html          page shell: canvases, HUD, header, screen container, dialog
 css/                style.css imports tokens, base, components, screens, play
-docs/DESIGN.md      navigation, visual system, reward systems, what is not included
+docs/DESIGN.md      how play works, navigation, visual system, reward systems, what is not included
+docs/ROADMAP.md     checklist against the product vision: what is built, partly built, missing or blocked
 fonts/              Bowlby One and Outfit (OFL), served locally
 js/main.js          App: loop, navigation, dialogs, claims, layout, current run
 js/core/            constants, collision primitives, seeded RNG, save data
@@ -22,7 +23,7 @@ js/game/sim.js      the simulation (no DOM, audio or clock access)
 js/game/boss.js     boss definitions and attacks
 js/game/session.js  mode spec -> Sim config; finished Sim -> result
 js/game/bot.js      automatic player: weekly rivals and tests
-js/meta/            dates, levels, progress rules and claims, duel codes, weekly rivals
+js/meta/            dates, levels, progress rules and claims, results advice, duel codes, weekly rivals
 js/render/          renderer, sprites, particles, bosses, backdrops, title wall
 js/audio/audio.js   synthesised effects and the music sequencer
 js/ui/              kit (components), art, hub and screens (pages, dialogs), HUD, input, preview, share picture
@@ -58,6 +59,7 @@ There is no linter, formatter or type-checker.
 - The playfield is always 720 × 960 logical units; only the renderer knows about pixels.
 - Level rows are 12 characters, or 6 that are mirrored. Codes are in `js/data/bricks.js`.
 - After changing levels, scoring or physics, run `npm test` (the bot must still clear everything) and re-measure pars.
+- Mark a feature done in `docs/ROADMAP.md` only when it works in play and has a test, and update the file with the change.
 - Save data is merged over `defaults()` in `js/core/save.js`. Add new fields there and keep existing keys, so old saves still load. If a field changes meaning, raise `VERSION` and extend `migrate`.
 - Two-space indent, single quotes, semicolons. Comments explain why.
 

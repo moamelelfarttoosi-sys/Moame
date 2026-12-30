@@ -23,7 +23,7 @@ export const defaults = () => ({
   bosses: {},
   stats: {
     runs: 0, time: 0, bricks: 0, touches: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0, explosions: 0, hoops: 0, secrets: 0,
-    crits: 0, relics: 0, maxCombo: 0, bestScore: 0, bestDepth: 0, bestBoards: 0, dailies: 0, quests: 0, weeks: 0, weekWins: 0, duels: 0, eventWins: 0,
+    crits: 0, relics: 0, strikes: 0, swings: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0, maxCombo: 0, bestScore: 0, bestDepth: 0, bestBoards: 0, dailies: 0, quests: 0, weeks: 0, weekWins: 0, duels: 0, eventWins: 0,
   },
   owned: { ...starters },
   fresh: {}, // owned but not yet looked at

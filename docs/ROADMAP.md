@@ -1,0 +1,87 @@
+# Roadmap
+
+The product vision, checked against what the code does. An interface alone never counts.
+
+- **Done:** works in play and is covered by a test
+- **Partial:** the useful core works; what is missing is named
+- **Not built**
+- **Blocked:** needs infrastructure this project does not have
+
+## Stage 1: Core fun
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Ball physics | Done | Steps of at most 3 units, so no tunnelling; capped speed; loops nudged; near-flat paths steepened |
+| Paddle control: angle, spin | Done | |
+| Strike, Perfect, edge save | Done | Mouse, keyboard, second finger, flick up |
+| Combo with named steps | Done | Double to Legendary, each with a bonus, picture and sound |
+| One-trip and chain bonuses | Done | |
+| Chain bricks: powder, fuse, charged, prism, gilder, switch, lodestone, repeller | Done | Portals are part of the field, not bricks |
+| Undercutting and falling bricks | Done | |
+| Different break per material | Done | Clay, glass, heavy, energy; clay follows the chosen shatter effect |
+| Power-ups | Done | 14, with opposites that cancel |
+| Stages that teach one thing at a time | Done | The first seven |
+| Colour layouts designed for glaze runs | Partial | Most walls are still horizontal stripes; few make colour a puzzle |
+| Results with marks beaten, timing and advice | Done | Advice is a line of text; it does not start a suggested mode |
+| Enjoyment, difficulty and sound judged by people | Not built | Only bots and screenshots so far |
+
+## Stage 2: Discovery and variety
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Boss mode and gauntlet | Done | Five bosses and a hidden one |
+| Environments with their own rule | Partial | Ice, wind, magnets, darkness, gravity, sinking walls. No underwater world or rotating temple |
+| Secrets | Partial | A hidden stage, a hidden boss and secret bricks. No secret rooms inside stages |
+| World progression | Partial | Five worlds in order, shown as a list. No map, and the town does not change |
+| Chaos Run | Not built | |
+| Daily Mystery, Perfect Run, One Ball | Not built | The daily wall and one-life missions are the nearest |
+
+## Stage 3: Player identity
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Profile, levels, achievements, collection | Done | |
+| Personal bests | Partial | Score per stage and four lifetime marks. No history over time |
+| Mastery tracks | Not built | The figures they need are recorded |
+
+## Stage 4: Social
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Duels by code, result picture | Done | Same wall, in turn |
+| Weekly competition | Partial | Against labelled bots on the device |
+| Ghosts | Not built | Needs recorded inputs; possible locally |
+| Friends, teams, rankings of people, community goals | Blocked | Accounts and a server |
+
+## Stage 5: Creative ecosystem
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Level editor with export and import | Not built | Possible locally; levels are already plain text |
+| Browsing, rating and moderating shared levels | Blocked | A server and moderators |
+
+## Stage 6: Live content
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Daily, weekly and fortnightly content from data | Done | Ships with the build |
+| Content changed without a release | Blocked | A content service |
+| Play figures for balancing | Partial | Kept on the device |
+
+## Stage 7: Polish
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Keyboard, contrast, touch sizes, reduced motion, calm effects | Done | |
+| Practice mode, difficulty help | Partial | Aim assist on the last bricks. Nothing to choose |
+| Tried on real phones | Not built | Emulated sizes only |
+
+## Pacing, measured
+
+A slow-handed bot playing the 35 campaign stages without bosses, six runs each.
+
+| | Before Stage 1 | Now, no Strikes | Now, 40% Strikes |
+| --- | --- | --- | --- |
+| Average time to clear | 99 s | 80 s | 58 s |
+| Time spent on the last four bricks | 21 s | 12 s | 10 s |
+| Time with nothing hit for 3 s | 31% | 25% | 24% |

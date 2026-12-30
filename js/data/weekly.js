@@ -8,8 +8,8 @@ export const CONTESTS = [
   { id: 'fast', name: 'Quick kiln', about: 'Fastest clear of one wall', rules: ['Same wall for every attempt', 'Three lives', 'Only cleared walls count'], unit: 'seconds', low: true, value: r => (r.won ? Math.round(r.time * 10) / 10 : null) },
 ];
 export const BOTS = [
-  { name: 'Pebble', skill: 330, wobble: 74 }, { name: 'Grog', skill: 430, wobble: 62 }, { name: 'Slip', skill: 560, wobble: 48 },
-  { name: 'Slab', skill: 800, wobble: 30 }, { name: 'Vitra', skill: 1500, wobble: 6 },
+  { name: 'Pebble', skill: 330, wobble: 74, strike: 0 }, { name: 'Grog', skill: 430, wobble: 62, strike: 0.1 }, { name: 'Slip', skill: 560, wobble: 48, strike: 0.2 },
+  { name: 'Slab', skill: 800, wobble: 30, strike: 0.35 }, { name: 'Vitra', skill: 1500, wobble: 6, strike: 0.5 },
 ];
 export const TIERS = [
   { id: 'enter', name: 'Take part', beat: 0, shards: 30, xp: 100 },

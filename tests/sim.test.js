@@ -86,7 +86,8 @@ test('score follows the combo multiplier exactly', () => {
   idle(s);
   let want = 0;
   s.bricks.forEach((b, i) => {
-    want += 50 * (1 + Math.floor((i + 1) / 6));
+    const mult = 1 + Math.floor((i + 1) / 6);
+    want += 50 * mult + ((i + 1) % 6 ? 0 : 100 * mult); // each step up pays once
     s.damage(b, 1, 'laser');
   });
   assert.equal(s.score, want);
@@ -107,7 +108,8 @@ test('Mania needs full heat, lasts its time, and empties the gauge', () => {
   const s = make(FAR);
   idle(s);
   s.heat = 99;
-  assert.equal(s.action(), false);
+  s.action();
+  assert.equal(s.mania, 0);
   s.heat = 100;
   assert.equal(s.action(), true);
   run(s, MANIA_TIME - 0.1);

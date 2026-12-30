@@ -8,6 +8,7 @@ import { ITEM, RARITY } from '../data/items.js';
 import { BOSSES, BOSS_ORDER } from '../game/boss.js';
 import { dailyFor, nextSpec } from '../game/session.js';
 import { levelOf } from '../meta/level.js';
+import { adviceFor, timing } from '../meta/coach.js';
 import { longDate } from '../meta/dates.js';
 import { HUB } from './hub.js';
 import { fmt, plural, clockTime, icon, star, stars, gems, pay, art, spec, rarity, sourceOf, top } from './kit.js';
@@ -95,7 +96,7 @@ export const SCREENS = {
 
   guide() {
     const row = (a, name, about) => `<div class="item">${a}<div><b>${name}</b><p>${about}</p></div></div>`;
-    const moves = [['Move', 'Mouse, drag a finger anywhere, or the arrow keys'], ['Launch', 'Click, tap or press Space'], ['Mania', 'The same button, once the heat gauge is full. The ball burns through everything, even steel, for double points'], ['Critical hits', 'Land the ball on the very middle of the paddle and its next hit does double damage'], ['Spin', 'Move the paddle as the ball lands and the shot will curve'], ['Pause', 'The pause button, P or Escape']];
+    const moves = [['Move', 'Mouse, drag a finger anywhere, or the arrow keys'], ['Launch', 'Click, tap or press Space'], ['Mania', 'The same button, once the heat gauge is full. The ball burns through everything, even steel, for double points'], ['Strike', 'Press as the ball lands, while the paddle’s rim is lit: click, Space, a second finger, or a quick flick up. The next hit runs through touching bricks of the same colour. A press that misses costs you a moment'], ['Perfect', 'A Strike from the middle of the paddle runs twice as far and sends an echo ball from the opposite side for one flight'], ['Undercut', 'Cut a piece of the wall off from its top row and it falls, breaking what it lands on. Catch falling bricks on the paddle for extra points'], ['Edge save', 'A return off the very tip of the paddle earns points and heat'], ['One trip', 'Break six or more bricks between two returns for a bonus that grows with the square of the count'], ['Combo', 'Every six bricks raises the multiplier, to ×8. It cools after three seconds without a hit, but a Strike keeps it alive'], ['Critical hits', 'Land the ball on the very middle of the paddle and its next hit does double damage'], ['Spin', 'Move the paddle as the ball lands and the shot will curve'], ['Pause', 'The pause button, P or Escape']];
     return `<div class="page">${top('Field guide', 'modes')}
       <h3 class="sub">Controls</h3><div class="list">${moves.map(([a, b]) => `<div class="item one"><div><b>${a}</b><p>${b}.</p></div></div>`).join('')}</div>
       <h3 class="sub">Bricks</h3><div class="list">${Object.entries(BRICKS).filter(([k]) => k !== 'hidden').map(([k, b]) => row(art('brick', k, 74, 38), b.name, b.about)).join('')}</div>
@@ -112,9 +113,12 @@ export const SCREENS = {
     const s = r.stats;
     const open = ['endless', 'time', 'weekly', 'duel'].includes(mode); // runs without a plain pass or fail
     const head = r.duel ? (r.duel.won ? 'Duel won' : 'Duel lost') : mode === 'weekly' ? (info.weekly.better ? 'Posted' : 'Run over') : mode === 'time' ? 'Time' : r.won ? (mode === 'boss' ? 'Defeated' : 'Cleared') : 'Game over';
-    const line = info.isBest ? (info.prevBest ? `New best, up from ${fmt(info.prevBest)}` : 'First score on the board') : info.prevBest ? `Best ${fmt(info.prevBest)}` : '';
+    const line = info.isBest ? (info.prevBest ? `New best, up from ${fmt(info.prevBest)}` : 'First score on the board') : info.prevBest ? `Best ${fmt(info.prevBest)}, ${fmt(Math.max(1, info.prevBest - r.score))} away` : '';
     const w = info.weekly;
-    const facts = [['Bricks', fmt(s.bricks)], ['Combo', fmt(s.maxCombo)], mode === 'endless' ? ['Row', s.depth] : mode === 'time' ? ['Walls', s.boards] : ['Lives lost', s.livesLost], ['Time', clockTime(r.time)]];
+    const hit = timing(s);
+    const was = Object.fromEntries(info.marks.map(m => [m.key, m.was]));
+    const facts = [['Combo', fmt(s.maxCombo), 'maxCombo'], ['Best trip', fmt(s.bestFlight), 'bestFlight'], ['Chain', fmt(s.bestChain), 'bestChain'], ['Glaze run', fmt(s.bestRun), 'bestRun'],
+      ['Strikes', `${s.strikes}${hit === null ? '' : ` <small>${hit}%</small>`}`], ['Undercut', fmt(s.falls)], mode === 'endless' ? ['Row', s.depth] : mode === 'time' ? ['Walls', s.boards] : ['Bricks', fmt(s.bricks)], ['Time', clockTime(r.time)]];
     const { from, to } = info;
     const medals = r.goals.length > 1 && (r.won || open);
     return `<div class="modal"><div class="sheet result"><h2>${head}</h2><p>${title}${r.won || open ? '' : `. ${r.reason}`}</p>
@@ -122,15 +126,16 @@ export const SCREENS = {
       ${w && w.contest.id !== 'score' ? `<div class="big">${w.value === null ? 'No time' : fmt(w.value)}</div><p class="best">${w.value === null ? '' : w.contest.unit}</p>` : `<div class="big" id="r-score">${fmt(r.score)}</div><p class="best">${line}</p>`}
       ${w ? `<p class="best">${w.value === null ? 'Only cleared walls count this week' : w.ready && w.rank ? `Rank ${w.rank} of ${w.rows.length} this week` : 'Entered this week’s competition'}</p>` : ''}
       ${r.goals.length ? `<ul class="goals">${r.goals.map(([g, on]) => `<li class="${on ? 'on' : ''}">${star(on)}${g}</li>`).join('')}</ul>` : ''}
-      <div class="facts">${facts.map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('')}</div>
+      <div class="facts">${facts.map(([k, v, key]) => `<div class="${key in was ? 'best-yet' : ''}"><b>${v}</b>${k}${key in was ? `<em>Best, was ${fmt(was[key])}</em>` : ''}</div>`).join('')}</div>
+      <p class="coach">${adviceFor(r, d.stats)}</p>
       <div class="gain ${info.levels.length ? 'up' : ''}"><p><b>${info.levels.length ? `Level ${to.level} reached` : `Level ${to.level}`}</b><span>+${fmt(info.xp)} XP</span></p><div class="bar"><i style="--from:${info.levels.length ? 0 : (from.into / from.need) * 100}%;width:${(to.into / to.need) * 100}%"></i></div></div>
       ${info.items.length ? `<div class="won-items">${info.items.map(i => `<div>${art('item', i.id, 100, 54)}<b>${i.name}</b><small>New piece</small></div>`).join('')}</div>` : ''}
       ${info.secrets.map(x => `<p class="secret"><b>${x.name}</b>${x.about}</p>`).join('')}
       ${info.quests.length || info.event?.gained ? `<ul class="moved">${info.quests.map(q => `<li class="${q.done ? 'on' : ''}"><span>${q.done ? icon('tick') : ''}${q.name}</span><b>${q.done ? 'Ready to claim' : `${fmt(Math.floor(q.v))} of ${fmt(q.n)}`}</b></li>`).join('')}${info.event?.gained ? `<li><span>${info.event.name}</span><b>+${info.event.gained} event XP</b></li>` : ''}</ul>` : ''}
       ${info.rewards.length ? `<ul class="pays">${info.rewards.map(p => `<li>${p.why}${gems(p.n)}</li>`).join('')}</ul>` : ''}
-      <div class="stack">${next ? `<button class="btn go" ${spec(next)}>${mode === 'classic' ? 'Next stage' : 'Next'}</button>` : ''}
-        <div class="pair"><button class="btn ${next ? '' : 'go'}" data-act="restart">${r.won ? 'Play again' : 'Retry'}</button><button class="btn" data-act="quit">Done</button></div>
-        ${r.score > 0 ? `<button class="btn quiet" data-act="share">${icon('share')}Share or challenge a friend</button>` : ''}</div>
+      ${r.score > 0 ? `<button class="btn quiet" data-act="share">${icon('share')}Share or challenge a friend</button>` : ''}
+      <div class="stack foot">${next ? `<button class="btn go" ${spec(next)}>${mode === 'classic' ? 'Next stage' : 'Next'}</button>` : ''}
+        <div class="pair"><button class="btn ${next ? '' : 'go'}" data-act="restart">${r.won ? 'Play again' : 'Retry'}</button><button class="btn" data-act="quit">Done</button></div></div>
     </div></div>`;
   },
 };

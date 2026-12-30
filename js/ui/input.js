@@ -13,8 +13,12 @@ export class Input {
         if (e.button === 0) app.act();
         return;
       }
-      if (drag) return;
-      drag = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, t: e.timeStamp };
+      // A second finger acts at once, so a Strike can be timed without letting go.
+      if (drag) {
+        app.act();
+        return;
+      }
+      drag = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, t: e.timeStamp, fy: e.clientY, ft: e.timeStamp, flicked: false };
     });
     window.addEventListener('pointermove', e => {
       if (!app.playing) return;
@@ -25,11 +29,20 @@ export class Input {
         const d = ((e.clientX - drag.x) / fw) * W * app.save.data.settings.sens;
         drag.x = e.clientX;
         app.nudge(d);
+        // A quick flick upwards is the one-thumb way to press.
+        if (e.timeStamp - drag.ft > 110 || e.clientY > drag.fy) {
+          if (e.clientY > drag.fy) drag.flicked = false;
+          drag.fy = e.clientY;
+          drag.ft = e.timeStamp;
+        } else if (!drag.flicked && drag.fy - e.clientY > 24) {
+          drag.flicked = true;
+          app.act();
+        }
       }
     });
     const end = e => {
       if (drag?.id !== e.pointerId) return;
-      const tap = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 12 && e.timeStamp - drag.t < 280;
+      const tap = !drag.flicked && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 12 && e.timeStamp - drag.t < 280;
       drag = null;
       if (tap && e.type === 'pointerup' && app.playing) app.act();
     };

@@ -296,8 +296,45 @@ const tests = {
     assert.equal(await A(p, () => brickmania.sim.started), false, 'a drag does not launch');
     await p.touchscreen.tap(200, 740);
     assert.equal(await A(p, () => brickmania.sim.started), true, 'a tap launches');
+    // Swings: a second finger acts on contact, a flick up does the same for one thumb.
+    const swings = () => A(p, () => brickmania.sim.stats.swings);
+    const rest = () => A(p, () => { const s = brickmania.sim; s.balls[0].y = 500; s.paddle.swingT = s.paddle.whiffT = 0; });
+    const fingers = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    await rest();
+    await fingers('touchStart', [200, 740]);
+    await fingers('touchStart', [200, 740], [300, 700]);
+    assert.equal(await swings(), 1, 'a second finger swings while the first still holds');
+    await fingers('touchEnd');
+    await rest();
+    await fingers('touchStart', [200, 740]);
+    for (const y of [728, 712, 698]) await fingers('touchMove', [200, y]);
+    assert.equal(await swings(), 2, 'a flick up swings once');
+    await fingers('touchEnd');
+    assert.equal(await swings(), 2, 'and letting go does not swing again');
     await p.locator('#pause').tap();
     assert.equal((await state(p)).state, 'pause');
+  },
+
+  async 'a Strike timed with the real key lands, and the results say so'() {
+    const p = await open(1000, 760);
+    await A(p, () => brickmania.start({ mode: 'classic', level: 1 }));
+    await p.keyboard.press('Space');
+    // Press Space for real, at the moment the page says the rim is lit.
+    await A(p, () => { const s = brickmania.sim; Object.assign(s.balls[0], { x: 366, y: 560, vx: 0, vy: 480 }); s.target = s.paddle.x = 360; });
+    await p.waitForFunction(() => { const s = brickmania.sim; const b = s.balls[0]; return b.vy > 0 && (866 - b.y) / b.vy < 0.13; }, null, { polling: 'raf' });
+    await p.keyboard.press('Space');
+    await p.waitForFunction(() => brickmania.sim.stats.touches === 1);
+    await p.waitForTimeout(100);
+    assert.deepEqual(await A(p, () => { const { strikes, perfects } = brickmania.sim.stats; return [strikes, perfects]; }), [1, 1]);
+    await p.waitForFunction(() => brickmania.sim.stats.bestRun >= 6, null, { timeout: 5000 });
+    await A(p, () => { const s = brickmania.sim; for (let i = 0; i < 9 && s.state === 'play'; i++) for (const b of s.bricks) if (b.alive) s.damage(b, 9, 'laser'); });
+    await p.waitForSelector('.medals', { timeout: 6000 });
+    assert.ok(await p.locator('.coach').textContent());
+    for (const [w, h] of [[1000, 760], [390, 844], [320, 568]]) {
+      await p.setViewportSize({ width: w, height: h });
+      const box = await p.locator('text=Next stage').boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= h, `the next step is on screen at ${w}×${h}`);
+    }
   },
 
   async 'win, next stage, lose, retry, saved progress'() {
@@ -484,8 +521,8 @@ const tests = {
     await p.waitForFunction(() => brickmania.audio.ctx?.state === 'running');
     const errors = await A(p, async () => {
       const bad = [];
-      const names = ['wall', 'paddle', 'grip', 'launch', 'hit', 'break', 'clink', 'explode', 'fuse', 'power', 'bad', 'expire', 'shard', 'combo', 'ready', 'mania', 'maniaEnd', 'laser', 'shield', 'bumper', 'portal', 'hoop', 'hoopGet', 'secret', 'life', 'regrow', 'strike', 'crack', 'heal', 'shatter', 'shotDown', 'shoot', 'lay', 'flip', 'gust', 'beamWarn', 'beam', 'bossHit', 'bossPhase', 'bossDown', 'breach', 'lose', 'won', 'lost', 'star', 'board', 'click', 'back', 'buy', 'deny', 'time', 'pure', 'crit', 'arc', 'relic', 'milestone', 'snap', 'claim', 'reveal', 'level'];
-      for (const n of names) { const v = brickmania.audio.voices; brickmania.audio.voices = 0; brickmania.audio.sound(n, {}); if (!brickmania.audio.voices) bad.push(n); brickmania.audio.voices += v; }
+      const names = ['wall', 'paddle', 'grip', 'launch', 'hit', 'break', 'clink', 'explode', 'fuse', 'power', 'bad', 'expire', 'shard', 'combo', 'ready', 'mania', 'maniaEnd', 'laser', 'shield', 'bumper', 'portal', 'hoop', 'hoopGet', 'secret', 'life', 'regrow', 'strike', 'crack', 'heal', 'shatter', 'shotDown', 'shoot', 'lay', 'flip', 'gust', 'beamWarn', 'beam', 'bossHit', 'bossPhase', 'bossDown', 'breach', 'lose', 'won', 'lost', 'star', 'board', 'click', 'back', 'buy', 'deny', 'time', 'pure', 'crit', 'arc', 'relic', 'milestone', 'snap', 'claim', 'reveal', 'level', 'swing', 'struck', 'echo', 'run', 'edge', 'collapse', 'catch', 'prism', 'gild', 'switch', 'flight', 'chain'];
+      for (const n of names) { const v = brickmania.audio.voices; brickmania.audio.voices = 0; brickmania.audio.sound(n, { n: 8 }); if (!brickmania.audio.voices) bad.push(n); brickmania.audio.voices += v; }
       return bad;
     });
     assert.deepEqual(errors, [], 'effects that made no sound');

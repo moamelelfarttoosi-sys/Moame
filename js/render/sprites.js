@@ -4,7 +4,7 @@ import { mix, lighten, darken, rgba } from './theme.js';
 
 const BASE = {
   stone: '#a88b78', iron: '#8a5a45', steel: '#9fb0ba', powder: '#4a1a22', fuse: '#8a3427', ice: '#a9e4ea',
-  slider: '#3c70d6', magnet: '#8c2f6b', repel: '#1c8f86', phase: '#8d7be0', heart: '#3a1216', urn: '#c76a3a', porcelain: '#fbf7f0', energy: '#2b1c6e', chest: '#8a5a22', hidden: '#f2a71b',
+  slider: '#3c70d6', magnet: '#8c2f6b', repel: '#1c8f86', phase: '#8d7be0', heart: '#3a1216', urn: '#c76a3a', porcelain: '#fbf7f0', energy: '#2b1c6e', chest: '#8a5a22', prism: '#d9c4f7', gilder: '#c98a12', switch: '#f3e6d0', hidden: '#f2a71b',
 };
 export const brickColor = b => (b.type === 'clay' ? GLAZES[b.color] : BASE[b.type]);
 
@@ -221,6 +221,48 @@ const GLYPH = {
     roundRect(g, w * 0.42, h * 0.22, w * 0.16, h * 0.34, h * 0.06);
     g.fill();
     dot(g, w * 0.5, h * 0.36, h * 0.06, '#3a1f06');
+  },
+  prism(g, w, h) {
+    const x = w / 2;
+    const faces = [['#ffffff', -0.62, 0], ['#8fd8ff', -0.2, 0], ['#ff9fd0', 0.2, 0], ['#ffe08a', 0.62, 0]];
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.moveTo(x + faces[i][1] * h, h * 0.42);
+      g.lineTo(x, h * 0.08);
+      g.lineTo(x + faces[i + 1][1] * h, h * 0.42);
+      g.lineTo(x, h * 0.76);
+      g.fillStyle = faces[i + (i ? 1 : 0)][0];
+      g.globalAlpha = 0.85;
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    g.strokeStyle = '#6a4aa8';
+    g.lineWidth = h * 0.06;
+    g.beginPath();
+    for (const [a, b] of [[-0.62, 0.42], [0, 0.08], [0.62, 0.42], [0, 0.76], [-0.62, 0.42]]) g.lineTo(x + a * h, b * h);
+    g.stroke();
+  },
+  gilder(g, w, h) {
+    const x = w / 2;
+    g.strokeStyle = '#fff0a8';
+    g.lineWidth = h * 0.09;
+    g.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * h * 0.24, h * 0.42 + Math.sin(a) * h * 0.24);
+      g.lineTo(x + Math.cos(a) * h * 0.36, h * 0.42 + Math.sin(a) * h * 0.36);
+      g.stroke();
+    }
+    dot(g, x, h * 0.42, h * 0.16, '#fff0a8');
+    for (const s of [0.14, 0.86]) dot(g, w * s, h * 0.42, h * 0.08, '#fff0a8');
+  },
+  switch(g, w, h) {
+    roundRect(g, w * 0.24, h * 0.2, w * 0.52, h * 0.44, h * 0.22);
+    g.fillStyle = '#3a1216';
+    g.fill();
+    dot(g, w * 0.64, h * 0.42, h * 0.17, '#25b7a6');
+    dot(g, w * 0.34, h * 0.42, h * 0.06, '#b98a7a');
   },
   ice(g, w, h) {
     g.strokeStyle = 'rgba(255,255,255,.9)';

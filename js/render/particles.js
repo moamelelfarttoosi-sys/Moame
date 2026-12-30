@@ -1,4 +1,5 @@
 // Pooled particles: flying shards, sparks, rings, smoke and floating text.
+import { W } from '../core/config.js';
 import { rgba } from './theme.js';
 
 const MAX = 520;
@@ -19,7 +20,7 @@ export class Particles {
   add(props) {
     if (this.list.length >= MAX) return;
     const p = this.pool.pop() ?? {};
-    Object.assign(p, { x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, a: 0, va: 0, s: 4, t: 0, life: 1, color: '#fff', text: '' }, props);
+    Object.assign(p, { x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, a: 0, va: 0, s: 4, t: 0, life: 1, color: '#fff', text: '', pts: 0 }, props);
     this.list.push(p);
   }
 
@@ -56,6 +57,23 @@ export class Particles {
     }
   }
 
+  // Special bricks break like what they are made of.
+  matter(kind, b, colors, power) {
+    const { x, y, w, h } = b;
+    if (kind === 'glass') {
+      this.shatter(x, y, w, h, ['#ffffff', '#bff0ff', colors[0]], power * 1.25, 6);
+      this.sparks(x, y, '#eaffff', 8, 460);
+    } else if (kind === 'heavy') {
+      for (let i = this.count(5); i--;) {
+        this.add({ kind: 'shard', x: x + rnd(-0.4, 0.4) * w, y, vx: rnd(-120, 120) * power, vy: rnd(-150, 10) * power, g: 1350, a: rnd(0, 6), va: rnd(-5, 5), s: rnd(9, 15), n: 4 + (i % 2), life: rnd(0.7, 1.1), color: colors[i % 3] });
+      }
+      for (let i = this.count(3); i--;) this.add({ kind: 'smoke', x: x + rnd(-20, 20), y, vx: rnd(-40, 40), vy: rnd(-20, 10), s: rnd(16, 26), life: rnd(0.5, 0.8), color: '#d8c0aa' });
+    } else if (kind === 'energy') { // dissolves upwards instead of falling
+      for (let i = this.count(12); i--;) this.add({ kind: 'spark', x: x + rnd(-0.5, 0.5) * w, y: y + rnd(-0.5, 0.5) * h, vx: rnd(-50, 50), vy: rnd(-260, -60), drag: 1.5, s: rnd(2, 4), life: rnd(0.4, 0.9), color: colors[i % 3] });
+      this.ring(x, y, 40, colors[2], 0.35, 5);
+    }
+  }
+
   // A jagged line between two points.
   bolt(x, y, x2, y2, color, life = 0.22) {
     this.add({ kind: 'bolt', x, y, x2, y2, s: rnd(0.4, 1), life, color });
@@ -74,7 +92,23 @@ export class Particles {
   }
 
   text(x, y, text, color = '#fff1d9', size = 20, life = 0.8) {
-    this.add({ kind: 'text', x, y, vy: -52, drag: 1.4, text, color, s: size, life });
+    const half = text.length * size * 0.29 + 10; // near enough to keep it inside the field
+    this.add({ kind: 'text', x: Math.max(half, Math.min(W - half, x)), y: Math.max(size, y), vy: -52, drag: 1.4, text, color, s: size, life });
+  }
+
+  // Points earned close together, in place and time, add up in one figure.
+  points(x, y, pts) {
+    const style = n => ({ text: n.toLocaleString('en'), color: n >= 1000 ? '#ffd36b' : '#fff1d9', s: Math.min(36, 15 + Math.log2(n / 50) * 2.6) });
+    const p = this.list.find(o => o.pts && o.t < 0.35 && o.kind === 'text' && Math.hypot(o.x - x, o.y - y) < 190);
+    if (p) {
+      p.pts += pts;
+      Object.assign(p, style(p.pts));
+      p.t = Math.max(0.08, p.t - 0.1);
+    } else if (pts >= 200) {
+      this.text(x, y, '', '', 20);
+      const last = this.list.at(-1);
+      if (last?.kind === 'text' && last.text === '') Object.assign(last, style(pts), { pts });
+    }
   }
 
   update(dt) {

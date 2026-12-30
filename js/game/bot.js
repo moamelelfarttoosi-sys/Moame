@@ -1,12 +1,14 @@
 // An automatic player, used by the tests and as the house bots in weekly
 // competitions: follows the most urgent falling ball, varies its aim,
-// and has a limited hand speed so it can miss.
+// and has a limited hand speed so it can miss. `strike` is the share of returns
+// it tries to time.
 import { H, PADDLE_Y, STEP, W } from '../core/config.js';
 
 // Returns a function that decides and steps the sim once.
-export function makeBot(sim, { skill = 1500, wobble = 0 } = {}) {
+export function makeBot(sim, { skill = 1500, wobble = 0, strike = 0 } = {}) {
   let aim = 0.3;
   let touches = 0;
+  let tried = -1;
   let x = W / 2;
   return () => {
     if (sim.balls.some(b => b.stuck) || sim.heat >= 100) sim.action();
@@ -14,7 +16,7 @@ export function makeBot(sim, { skill = 1500, wobble = 0 } = {}) {
     let soon = Infinity;
     for (const b of sim.balls) {
       const deck = b.vy > 0 ? PADDLE_Y : H - PADDLE_Y;
-      if (b.stuck || (b.vy <= 0 && !sim.mods.twin)) continue;
+      if (b.stuck || b.echo || (b.vy <= 0 && !sim.mods.twin)) continue;
       const t = (deck - b.y) / b.vy;
       if (t > -0.05 && t < soon) {
         soon = t;
@@ -24,6 +26,10 @@ export function makeBot(sim, { skill = 1500, wobble = 0 } = {}) {
         else if (px > W) px = 2 * W - px;
         want = px - aim * (sim.paddle.w / 2) * 0.8 + Math.sin(touches * 5.3) * wobble;
       }
+    }
+    if (strike && soon < 0.09 && tried !== touches) {
+      tried = touches;
+      if (Math.abs(Math.sin(touches * 7.7)) < strike * 1.2) sim.action();
     }
     // Step aside for falling hazards unless a ball needs catching right now.
     if (soon > 0.3) {
