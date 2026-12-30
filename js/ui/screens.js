@@ -172,7 +172,7 @@ export const DIALOGS = {
     return `<h2>${title}</h2><p><b>${duel.name}</b> scored</p><div class="big">${fmt(duel.score)}</div><p>You get the same wall. Beat the score to win.</p><div class="stack"><button class="btn go" ${spec(duel)}>Start the duel</button><button class="btn" data-act="close">Not now</button></div>`;
   },
   share(d, { image, code, canShare }) {
-    return `<h2>Share</h2><img src="${image}" alt="Your result as a picture" width="600" height="315"><div class="pair"><a class="btn small" href="${image}" download="brickmania.png">Save picture</a>${canShare ? '<button class="btn small" data-act="send">Share…</button>' : ''}</div>
+    return `<h2>Share</h2><img src="${image}" alt="Your result as a picture" width="600" height="315"><div class="pair"><button class="btn small" data-act="save">Save picture</button>${canShare ? '<button class="btn small" data-act="send">Share…</button>' : ''}</div>
       ${code ? `<label for="s-code">Duel code</label><input id="s-code" readonly value="${code}"><p class="note">Your friend enters it under Compete, Duels. It includes the wall, the score and your name.</p><button class="btn go" data-act="copy" data-arg="s-code">Copy duel code</button>` : '<p class="note">This run has no duel code: competition, hidden and First Potter runs cannot be shared as duels.</p>'}<button class="btn" data-act="close">Close</button>`;
   },
 };

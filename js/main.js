@@ -21,6 +21,7 @@ import { Hud } from './ui/hud.js';
 import { Input } from './ui/input.js';
 
 const $ = id => document.getElementById(id);
+const pictureBlob = url => new Blob([Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0))], { type: 'image/png' });
 const SECRET_KEYS = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
 
 function storage() {
@@ -56,6 +57,7 @@ class App {
     this.audio.play('menu');
     this.go('home');
     $('boot').remove();
+    window.claude?.use?.('downloads').then(d => { this.saver = d; }, () => {});
     if (this.save.recovered) this.toast('Saved progress could not be read', 'Starting fresh. The old data was set aside.', 'bad');
     requestAnimationFrame(t => this.frame(t));
   }
@@ -389,11 +391,29 @@ class App {
       this.card = shareCard({ result, title: session.title, world: session.world, data: this.save.data });
       this.open('share', { image: this.card, code: duelCode(result, this.save.data.name), canShare: !!navigator.share });
     },
+    async save() {
+      const byHand = () => this.toast('Saving is blocked here', 'Press and hold the picture, or right-click it, to save it.', 'bad');
+      if (!window.claude?.use) {
+        const a = document.createElement('a');
+        a.href = this.card;
+        a.download = 'brickmania.png';
+        a.click();
+        return this.toast('Picture saved', 'Look in your downloads.');
+      }
+      // Inside a Claude artifact, plain download links do nothing.
+      if (!this.saver) return byHand();
+      try {
+        await this.saver.save({ filename: 'brickmania.png', data: pictureBlob(this.card) });
+        this.toast('Picture saved', 'Look in your downloads.');
+      } catch (e) {
+        if (e?.code !== 'declined') byHand();
+      }
+    },
     async send() {
       const code = $('s-code')?.value;
       const data = { title: 'BrickMania', text: `I scored ${fmt(this.result.score)} in BrickMania.${code ? ` Beat it with this duel code: ${code}` : ''}` };
       try {
-        const file = new File([await (await fetch(this.card)).blob()], 'brickmania.png', { type: 'image/png' });
+        const file = new File([pictureBlob(this.card)], 'brickmania.png', { type: 'image/png' });
         if (navigator.canShare?.({ files: [file] })) data.files = [file];
       } catch { /* share the text alone */ }
       navigator.share(data).catch(() => {}); // the player closed the share sheet

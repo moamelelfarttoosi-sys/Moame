@@ -142,6 +142,20 @@ const tests = {
     await click(p, '[data-act=share]');
     const code = await p.locator('#s-code').inputValue();
     assert.ok(await p.locator('#dialog img').evaluate(i => i.naturalWidth === 1200 && i.src.length > 20000), 'the picture is drawn');
+    const [file] = await Promise.all([p.waitForEvent('download'), click(p, '[data-act=save]')]);
+    assert.equal(file.suggestedFilename(), 'brickmania.png');
+    // The same button inside a Claude artifact, where only its own save call works.
+    const kept = await A(p, async () => {
+      const got = [];
+      window.claude = { use: async () => null };
+      await brickmania.acts.save.call(brickmania);
+      got.push(document.querySelector('.toast.bad') !== null);
+      brickmania.saver = { save: async r => { got.push(r.filename, r.data.size > 20000); } };
+      await brickmania.acts.save.call(brickmania);
+      delete window.claude;
+      return got;
+    });
+    assert.deepEqual(kept, [true, 'brickmania.png', true]);
     await click(p, '#dialog [data-act=close]');
     await click(p, '[data-act=quit]');
     await click(p, '#head [data-go=ranks]');
