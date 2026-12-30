@@ -5,6 +5,7 @@
 //   s.t seconds   s.heat 0..1   s.combo   s.wave list of energy waves
 //   s.left 0..1 of the clock    s.depth rows    s.done 0..1 of the wall
 //   s.boss { x, hp, hurt }      s.ball { x, y } 0..1    s.seed   s.world
+import { vista } from './vista.js';
 import { THEMES, mix, rgba, lighten, darken } from './theme.js';
 import { GLAZES } from '../data/bricks.js';
 import { makeRng } from '../core/rng.js';
@@ -746,12 +747,15 @@ export const restful = () => ({ t: 0, heat: 0, combo: 0, jolt: 0, left: null, de
 export class Living {
   constructor(canvas) {
     this.canvas = canvas;
+    this.vista = vista();
     this.g = canvas.getContext('2d');
     this.s = restful();
     this.id = 'town';
     this.calm = false;
     this.wait = 0;
     this.slow = 0;
+    this.beat = 1 / 60; // the screen's own rhythm
+    this.since = 0;
     this.w = this.h = 0;
   }
 
@@ -814,8 +818,14 @@ export class Living {
 
   // Thirty pictures a second are plenty for scenery; fewer on a slow machine.
   frame(dt, force = false) {
-    const { s } = this;
-    this.slow += ((dt > 0.026 ? 1 : 0) - this.slow) * 0.02;
+    const { s, vista } = this;
+    this.beat = max(1 / 125, min(dt || 1, this.beat * 1.0005));
+    this.slow += ((dt > this.beat * 1.6 ? 1 : 0) - this.slow) * 0.02;
+    // Play comes first: the picture gives up sharpness until frames are on time.
+    if ((this.since += dt) > 2.5 && this.slow > 0.2 && vista.on) {
+      if (!vista.ease() && this.slow > 0.5) vista.on = false; // already as light as it gets
+      this.since = this.slow = 0;
+    }
     s.t += dt * (this.calm ? 0.35 : 1);
     s.jolt = max(0, s.jolt - dt * 1.6);
     for (const v of s.waves) v.t += dt;
@@ -828,16 +838,17 @@ export class Living {
   draw() {
     const { g, w, h, k, s } = this;
     if (!w) return;
-    if (!this.still) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const deep = this.vista.paint(g, this.id, this.canvas.width, this.canvas.height, s);
+    if (!deep && !this.still) {
       this.still = makeCanvas(w * k, h * k);
       const c = this.still.getContext('2d');
       c.scale(k, k);
       STILL[this.id](c, w, h, s);
     }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.id !== 'ascent') g.drawImage(this.still, 0, 0);
+    if (!deep && this.id !== 'ascent') g.drawImage(this.still, 0, 0);
     g.setTransform(k, 0, 0, k, 0, 0);
-    LIVE[this.id](g, w, h, s);
+    if (!deep) LIVE[this.id](g, w, h, s);
     for (const v of s.waves) {
       const f = v.t / 1.1;
       g.beginPath();

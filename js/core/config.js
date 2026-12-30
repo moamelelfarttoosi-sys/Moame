@@ -18,6 +18,12 @@ export const COMBO_STEP = 6; // bricks per multiplier level
 export const MAX_MULT = 8;
 export const PURE = 0.13; // half-width of the paddle's sweet spot, as a share of its reach
 export const MANIA_TIME = 6;
+// The paddle goes where the hand puts it. The limit only stops a jump from one
+// side to the other in a single step. Keys start at a walk and end at a run.
+export const HAND = 16000;
+export const KEY_START = 480;
+export const KEY_GAIN = 9000;
+export const KEY_TOP = 1700;
 export const SWING = 0.16; // seconds a Strike press stays live before the ball lands
 export const LATE = 0.07; // a press this soon after the bounce still counts
 export const WHIFF = 0.3; // pause after a press that met nothing, so mashing does not pay

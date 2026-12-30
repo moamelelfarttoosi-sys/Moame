@@ -259,6 +259,53 @@ test('keyboard movement stops at the walls', () => {
   }
 });
 
+test('the paddle is where the hand is, out and back', () => {
+  const s = make(FAR);
+  // Each reversal is followed in the very next step, with nothing left over.
+  for (const x of [200, 520, 300, 420, 90]) {
+    s.setTarget(x);
+    s.update(STEP);
+    s.update(STEP);
+    s.update(STEP);
+    assert.equal(s.paddle.x, x);
+  }
+  // Past the wall and back: the way back starts at once.
+  s.setTarget(-400);
+  run(s, 0.1);
+  s.setTarget(s.paddle.w / 2 + 5);
+  s.update(STEP);
+  assert.equal(s.paddle.x, s.paddle.w / 2 + 5);
+});
+
+test('the paddle and a held ball move while the world is stopped', () => {
+  const s = make(FAR);
+  s.update(STEP);
+  const { time } = s;
+  s.setTarget(300);
+  s.steer(0.05);
+  assert.equal(s.paddle.x, 300);
+  assert.equal(s.balls[0].x, 300 + s.balls[0].offset);
+  assert.equal(s.time, time);
+});
+
+test('keys answer at once, run fast and stop dead', () => {
+  const s = make(FAR);
+  const from = s.paddle.x;
+  s.setKeys(1);
+  s.update(STEP);
+  assert.ok(s.paddle.x - from >= 4, 'moves in the first step');
+  run(s, 0.3);
+  assert.ok(s.paddle.x - from > 280);
+  s.setKeys(-1);
+  const turn = s.paddle.x;
+  s.update(STEP);
+  assert.ok(s.paddle.x < turn, 'turns in one step');
+  s.setKeys(0);
+  const stop = s.paddle.x;
+  run(s, 0.2);
+  assert.equal(s.paddle.x, stop);
+});
+
 test('a hit from the very middle of the paddle is critical once', () => {
   const s = make(['b.....']);
   s.action();

@@ -541,6 +541,62 @@ const tests = {
     return `${n} runs`;
   },
 
+  async 'every place is painted by the graphics chip, and by hand without one'() {
+    const p = await open(360, 640, {}, RICH);
+    const bad = await A(p, async () => {
+      const { living } = brickmania;
+      const { vista } = living;
+      const copy = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const look = () => { const { width: w, height: h } = living.canvas; copy.canvas.width = w; copy.canvas.height = h; copy.drawImage(living.canvas, 0, 0); const d = copy.getImageData(0, 0, w, h).data; let sum = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { sum += d[i] + d[i + 1] + d[i + 2]; seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4)); } return { mean: sum / (d.length / (4 * 97)) / 3, colors: seen.size }; };
+      const out = [];
+      living.resize(240, 420, 1);
+      for (const on of [true, false]) for (const [id, n] of [['town', 10], ['ascent', 1], ['clockwork', 1], ['carnival', 1], ['theatre', 1], ['office', 1], ['phosphor', 1], ['glasshouse', 1], ['tent', 1]]) for (let world = 0; world < n; world++) {
+        vista.on = on;
+        living.set(id, world, 3);
+        living.draw();
+        const { mean, colors } = look();
+        // Dark enough to play in front of, and never empty.
+        if (vista.on !== on || colors < 16 || (on && (mean < 8 || mean > 125))) out.push([on, id, world, Math.round(mean), colors, vista.on]);
+        if (vista.gl.getError()) out.push(['gl error', id, world]);
+      }
+      vista.on = true;
+      while (vista.ease());
+      if (vista.level !== 2) out.push('levels');
+      vista.on = false;
+      return out;
+    });
+    assert.deepEqual(bad, []);
+  },
+
+  async 'the paddle stays under the finger in slow motion and while the picture is held'() {
+    const p = await open(390, 844, { hasTouch: true });
+    const bad = await A(p, async () => {
+      brickmania.start({ mode: 'classic', level: 2 });
+      brickmania.act();
+      const { sim, renderer, layout } = brickmania;
+      const frame = () => new Promise(requestAnimationFrame);
+      const send = (type, x) => window.document.getElementById('stage').dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', clientX: x, clientY: 600, bubbles: true }));
+      const out = [];
+      await frame();
+      send('pointerdown', 200);
+      let at = 200;
+      for (const [slow, stop] of [[0, 0], [9, 0], [0, 9]]) for (const x of [240, 180, 215, 200]) {
+        Object.assign(renderer, { slow, stop });
+        const from = sim.paddle.x;
+        const want = Math.max(sim.paddle.w / 2, Math.min(720 - sim.paddle.w / 2, from + ((x - at) / layout.fw) * 720 * brickmania.save.data.settings.sens));
+        send('pointermove', x);
+        at = x;
+        await frame();
+        await frame();
+        if (Math.abs(sim.paddle.x - want) > 1) out.push([slow, stop, x, sim.paddle.x, want]);
+      }
+      Object.assign(renderer, { slow: 0, stop: 0 });
+      send('pointerup', 200);
+      return out;
+    });
+    assert.deepEqual(bad, []);
+  },
+
   async 'Chaos Run: choose, leave, carry on, and meet the boss'() {
     const p = await open(1000, 760);
     await A(p, () => { brickmania.go('chaos'); });

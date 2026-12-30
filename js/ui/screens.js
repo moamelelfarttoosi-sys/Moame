@@ -111,7 +111,7 @@ export const SCREENS = {
     const flip = (id, label, note) => `<div class="set"><span id="l-${id}">${label}<small>${note}</small></span><button class="switch" role="switch" id="${id}" data-flip="${id}" aria-checked="${s[id]}" aria-labelledby="l-${id}"></button></div>`;
     const inRun = from === 'pause';
     return `<div class="page narrow">${top('Settings', inRun ? 'pause' : 'home')}<h3 class="sub">Sound</h3><div class="sheet">${range('music', 'Music', 'Volume', 0, 1, 0.05)}${range('sfx', 'Sound effects', 'Volume', 0, 1, 0.05)}</div>
-      <h3 class="sub">Play</h3><div class="sheet">${range('sens', 'Touch sensitivity', 'How far the paddle moves as you drag', 0.8, 2.4, 0.1)}${flip('shake', 'Screen shake', 'On impacts and explosions')}${flip('calm', 'Calm effects', 'Fewer particles, no flashes')}${window.BrickApp ? '' : `
+      <h3 class="sub">Play</h3><div class="sheet">${range('sens', 'Touch sensitivity', 'How far the paddle moves as you drag', 0.8, 3, 0.1)}${flip('shake', 'Screen shake', 'On impacts and explosions')}${flip('calm', 'Calm effects', 'Fewer particles, no flashes')}${window.BrickApp ? '' : `
       <div class="set"><span>Full screen<small>Where the browser allows it</small></span><button class="btn small" data-act="fullscreen">Toggle</button></div>`}</div>
       ${inRun ? '' : `<h3 class="sub">Your data</h3><div class="sheet"><div class="set"><span>Move or back up progress<small>Progress lives on this device only</small></span><button class="btn small" data-act="backup">Open</button></div>
       <div class="set"><span>Erase progress<small>Stars, scores, levels and collection</small></span><button class="btn small" data-act="ask-reset">Erase</button></div></div>`}

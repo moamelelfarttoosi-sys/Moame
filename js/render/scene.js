@@ -274,10 +274,12 @@ export function paintScene(g, w, h, world) {
 // Glazed frame around the playfield, on the same canvas as the scene. An arena
 // cosmetic recolours it; the silhouettes always belong to the world.
 // `place` is a universe with its own field and frame. The ground of the field
-// lets a little of the living backdrop through when `open` is below 1.
-export function paintFrame(g, r, world, arena = {}, place = {}, open = 1) {
+// lets a little of the living backdrop through when `open` is below 1. Over a
+// `deep` picture it is smoked glass: dark enough for the ball, and no more.
+export function paintFrame(g, r, world, arena = {}, place = {}, open = 1, deep = false) {
   const t = { ...THEMES[world], ...(place.frame ? { frame: place.frame } : {}), ...(arena.frame ? { frame: arena.frame } : {}) };
-  const ground = arena.f ?? place.field ?? [mix(t.field, t.layers[1], 0.5), t.field];
+  let ground = arena.f ?? place.field ?? [mix(t.field, t.layers[1], 0.5), t.field];
+  if (deep) ground = ground.map(c => mix(c, '#04060c', arena.f ? 0.3 : 0.6));
   const b = Math.max(6, r.w * 0.016);
   g.fillStyle = 'rgba(12,2,6,.35)';
   g.beginPath();
@@ -304,7 +306,7 @@ export function paintFrame(g, r, world, arena = {}, place = {}, open = 1) {
   g.fillStyle = f;
   g.fillRect(r.x, r.y, r.w, r.h);
   g.globalAlpha = 1;
-  if (place.field) return;
+  if (place.field || deep) return;
   // Faint silhouettes inside the field keep it part of the world.
   g.save();
   g.beginPath();

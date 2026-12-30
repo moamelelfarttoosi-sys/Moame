@@ -1,6 +1,6 @@
 {
   "name": "brickmania",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "BrickMania, a brick-breaking arcade game built around a tower that turns to gold",
   "type": "module",

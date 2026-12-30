@@ -16,6 +16,8 @@ One button does everything, so skill lies in when and where it is pressed. The r
 | One trip | Six or more bricks between two returns pay `5 × n²`, up to 30 | Rewards sending the ball where it will stay |
 | Combo | Six bricks per multiplier step, named Double, Triple, Super, Mega, Legendary | A Strike keeps the combo alive across empty air |
 
+The paddle is where the hand is, in the same frame: no smoothing, and it turns in one step. Slow motion and held pictures slow the ball, never the hand (`Sim.steer`). A drag moves it 1.8 times as far as the finger, and the setting goes from 0.8 to 3. Keys move at once, gather speed and stop dead. It leans into its movement, lunges on a press and springs back.
+
 The paddle's rim lights while a press would count. Players with fewer than three Strikes also see the words. Stages 1 to 7 introduce angle, Strike, powder, Mania, undercutting, Perfect and the switch, one each.
 
 Feedback order: the ball, drops and hazards are always drawn above banners, and points earned close together add up in one figure.
@@ -73,7 +75,9 @@ Each mode is a universe. `js/data/universes.js` names its colours, brick materia
 | The Glass Chapel | Daily wall | Stained glass | Progress lights the window |
 | The Fortune Teller's Tent | Daily Mystery | Card backs | Watches the ball; opens when the secret is out |
 
-Three canvases are stacked: the scenery (about 30 pictures a second, fewer on a slow machine), the frame and ground of the field (painted once), and the field itself. The ground covers 82% of the scenery, so the ball and bricks always stand out. Plain bricks keep their six colours in every material, because colour matters to play.
+The scenery is one fragment shader for each universe (`js/render/vista.js`): sky, land in depth, light in the air and usually water that returns it. The town has ten versions, one for each district and event. It works out at most 560,000 pixels a picture and steps down to 300,000 and 150,000 when frames come late. Without WebGL2, or when a processor emulates it, or if the lightest step is still too slow, the drawn scenery in `universes.js` takes over. Over the shader the field is smoked glass at 60%, so the place shows behind the ball.
+
+Three canvases are stacked: the scenery (about 30 pictures a second, fewer on a slow machine), the frame and ground of the field (painted once), and the field itself. The ground covers 82% of the drawn scenery, so the ball and bricks always stand out. Plain bricks keep their six colours in every material, because colour matters to play.
 
 ### Surprises
 

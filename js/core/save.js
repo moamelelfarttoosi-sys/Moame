@@ -7,12 +7,12 @@ import { ITEM, KINDS, DEFAULT_LOOK } from '../data/items.js';
 import { pack, unpack, cleanName } from '../meta/duel.js';
 
 const KEY = 'brickmania.save';
-export const VERSION = 2;
+export const VERSION = 3;
 
 const starters = Object.fromEntries(Object.values(ITEM).filter(i => i.from?.start).map(i => [i.id, 1]));
 export const defaults = () => ({
   v: VERSION,
-  settings: { music: 0.55, sfx: 0.8, shake: true, calm: false, sens: 1.4 },
+  settings: { music: 0.55, sfx: 0.8, shake: true, calm: false, sens: 1.8 },
   name: '',
   xp: 0,
   shards: 0,
@@ -65,9 +65,12 @@ function merge(base, from) {
   return base;
 }
 
-// Version 1 kept two cosmetics at the top level and had no experience.
+// Version 1 kept two cosmetics at the top level and had no experience. Up to
+// version 2 the paddle was slower to a drag; a value the player chose is kept.
 function migrate(raw) {
-  if (!raw || typeof raw !== 'object' || raw.v >= 2) return raw;
+  if (!raw || typeof raw !== 'object' || raw.v >= VERSION) return raw;
+  if (raw.settings?.sens === 1.4) raw = { ...raw, settings: { ...raw.settings, sens: defaults().settings.sens } };
+  if (raw.v >= 2) return raw;
   const count = o => Object.keys(o && typeof o === 'object' ? o : {}).length;
   const stars = Object.values(raw.stars ?? {}).reduce((n, s) => n + (Number(s) || 0), 0);
   return { ...raw, v: VERSION, xp: stars * 40 + count(raw.done) * 60 + count(raw.got) * 30, look: { paddle: raw.paddle, trail: raw.trail } };

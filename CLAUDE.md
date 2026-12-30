@@ -27,7 +27,7 @@ js/game/surprises.js  unexpected events, one pool per mode, and hidden combinati
 js/game/session.js  mode spec -> Sim config; finished Sim -> result
 js/game/bot.js      automatic player: weekly rivals and tests
 js/meta/            dates, levels, progress rules and claims, results advice, duel codes, weekly rivals
-js/render/          renderer, spectacle (big words, guests, boss damage), sprites, materials, particles, bosses, universes (living backdrops), scene (town backdrop, field frame), monument (the WebGL2 tower behind the menus)
+js/render/          renderer, spectacle (big words, guests, boss damage), sprites, materials, particles, bosses, vista (a shader for each place), universes (the scenery's state, and the drawn stand-in for vista), scene (town backdrop, field frame), monument (the WebGL2 tower behind the menus)
 js/audio/audio.js   synthesised effects and the music sequencer
 js/ui/              kit (components), wordmark, art, hub and screens (pages, dialogs), HUD, input, preview, share picture
 tests/              node tests, helpers, browser tests
@@ -64,6 +64,8 @@ There is no linter, formatter or type-checker.
 - A surprise may only help the player. It needs a test of its trigger and its outcome.
 - Animations hidden at rest: the base CSS state is always the finished one, because reduced motion turns every animation off.
 - In the Android app the page talks to the phone through `window.BrickApp` (`leave`, `save`, `share`, `copy`), and the phone calls `brickmania.back()`. Never commit the signing key.
+- The paddle never lags the hand: movement goes through `Sim.steer`, which the page also calls while the world is slowed or held.
+- Scenery shaders must hold on strict phone drivers: use `S`, `sq` and `pw` from `js/render/vista.js`, not `smoothstep` with reversed edges or `pow` of a value that may be negative.
 - Use `sim.rng`, not `Math.random`, for anything that affects play.
 - The playfield is always 720 × 960 logical units; only the renderer knows about pixels.
 - Level rows are 12 characters, or 6 that are mirrored. Codes are in `js/data/bricks.js`.

@@ -31,6 +31,13 @@ test('a version 1 save keeps everything it had', () => {
   assert.ok(d.owned.cobalt);
 });
 
+test('a version 2 save gets the quicker drag, unless the player set their own', () => {
+  const sens = v => new Save(store(JSON.stringify({ v: 2, settings: { sens: v } }))).data.settings.sens;
+  assert.equal(sens(1.4), 1.8);
+  assert.equal(sens(2.1), 2.1);
+  assert.equal(new Save(store(JSON.stringify({ v: VERSION, settings: { sens: 1.4 } }))).data.settings.sens, 1.4);
+});
+
 test('a backup code restores progress and rejects nonsense', () => {
   const a = new Progress(store());
   a.grant({ shards: 900, xp: 2000 });

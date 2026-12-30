@@ -4,7 +4,7 @@
 import {
   W, H, COLS, CELL_W, CELL_H, GRID_X, GRID_Y, PADDLE_Y, PADDLE_W, PADDLE_H, BALL_R,
   BREACH_Y, MAX_BALLS, COMBO_TIME, COMBO_STEP, MAX_MULT, MANIA_TIME, PURE,
-  SWING, LATE, WHIFF, PERFECT, EDGE, RUN, MAX_FALL,
+  SWING, LATE, WHIFF, PERFECT, EDGE, RUN, MAX_FALL, HAND, KEY_START, KEY_GAIN, KEY_TOP,
 } from '../core/config.js';
 import { clamp, circleBox, circleCircle, circleRotatedBox, bounce } from '../core/physics.js';
 import { makeRng } from '../core/rng.js';
@@ -1315,7 +1315,6 @@ export class Sim {
 
   updatePaddle(dt) {
     const p = this.paddle;
-    const before = p.x;
     p.hitT += dt;
     p.whiffT = Math.max(0, p.whiffT - dt);
     if (p.swingT > 0 && (p.swingT -= dt) <= 0) {
@@ -1329,22 +1328,39 @@ export class Sim {
       p.cracks--;
       this.emit('heal', { x: p.x, y: PADDLE_Y });
     }
-    const slow = p.chillT > 0 ? 0.4 : 1;
-    this.keyV += clamp(this.keys * 980 - this.keyV, -7000 * dt, 7000 * dt);
-    if (this.keys || Math.abs(this.keyV) > 1) this.target = clamp((this.keys ? p.x : this.target) + this.keyV * dt * (this.mods.slippery ? 9 : 1), 0, W);
+    this.steer(dt);
+    // Averaged over about a tenth of a second, so the spin of a ball does not
+    // depend on where between two touch reports it happened to land.
+    p.vx += ((p.x - (p.from ?? p.x)) / dt - p.vx) * 0.09;
+    p.from = p.x;
+  }
+
+  // Take the paddle where the player wants it. The page also calls this for
+  // the time a slow-motion moment or a held picture kept back from `update`:
+  // the world may slow down, the hand never does.
+  steer(dt) {
+    const p = this.paddle;
     const half = p.w / 2;
+    const { slippery } = this.mods;
+    if (this.keys) {
+      // Moves at once, then gathers speed: a tap is a small step, a hold crosses the field.
+      if (this.keyV * this.keys < KEY_START) this.keyV = this.keys * KEY_START;
+      this.keyV = clamp(this.keyV + this.keys * KEY_GAIN * dt, -KEY_TOP, KEY_TOP);
+      this.target = clamp(p.x + (slippery ? clamp(this.keyV, -980, 980) * 9 : this.keyV) * dt, half, W - half);
+    } else this.keyV = 0;
     const goal = clamp(this.target, half, W - half);
-    if (this.mods.slippery) {
+    if (slippery) {
+      const max = p.chillT > 0 ? 1040 : 2600;
       p.glide = (p.glide ?? 0) + ((goal - p.x) * 95 - (p.glide ?? 0) * 9) * dt;
-      p.x += clamp(p.glide, -2600 * slow, 2600 * slow) * dt;
+      p.x += clamp(p.glide, -max, max) * dt;
     } else {
-      const max = 5200 * slow * slow * dt;
-      p.x += clamp((goal - p.x) * (1 - Math.exp(-60 * dt)), -max, max);
+      const max = (p.chillT > 0 ? 830 : HAND) * dt;
+      p.x += clamp(goal - p.x, -max, max);
     }
     const x = clamp(p.x, half, W - half);
     if (x !== p.x) p.glide = 0;
     p.x = x;
-    p.vx += ((p.x - before) / dt - p.vx) * 0.2;
+    for (const b of this.balls) if (b.stuck) b.x = x + b.offset;
   }
 
   updateQueue(dt) {

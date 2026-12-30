@@ -59,6 +59,7 @@ class App {
     this.screen = '';
     this.session = null;
     this.acc = 0;
+    this.late = 0; // how far the hand is ahead of a slowed world
     this.last = 0;
     this.applySettings();
     this.input = new Input($('stage'), this);
@@ -128,7 +129,8 @@ class App {
     const g = c.getContext('2d');
     g.scale(dpr, dpr);
     const [id, world] = this.place;
-    paintFrame(g, { x: fx, y: fy, w: fw, h: fh }, world, ITEM[this.save.data.look.arena], UNIVERSES[id], 0.82);
+    const deep = this.living.vista.on;
+    paintFrame(g, { x: fx, y: fy, w: fw, h: fh }, world, ITEM[this.save.data.look.arena], UNIVERSES[id], deep ? 0.6 : 0.82, deep);
   }
 
   // Dress everything for the place we are in, and let its curtain sweep away.
@@ -720,9 +722,16 @@ class App {
       if (renderer.stop > 0) renderer.stop -= dt; // a heavy hit holds the picture for a moment
       else this.acc += dt * (over && this.endClock < 0.7 ? 0.35 : renderer.slow > 0 ? 0.4 : this.ease);
       if (renderer.slow > 0) renderer.slow -= dt;
+      this.late += dt;
       while (this.acc >= STEP) {
         sim.update(STEP);
         this.acc -= STEP;
+        this.late -= STEP;
+      }
+      // Slow motion and held pictures are for the ball, not for the hand.
+      if (this.late > 0) {
+        if (sim.state === 'play') sim.steer(this.late);
+        this.late = 0;
       }
       this.drain(sim);
       renderer.update(dt);

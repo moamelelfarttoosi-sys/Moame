@@ -43,6 +43,9 @@ The product vision, checked against what the code does. An interface alone never
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Each mode is its own place | Done | Nine universes in `js/data/universes.js`: scenery, brick material, break style, break sound, music, HUD and curtain. Weekly and event walls use the town's districts |
+| Scenery with depth, light and reflections | Done | A shader for each of nine universes and ten versions of the town, with the drawn scenery as a stand-in |
+| Scenery speed on real phones | Not built | Lowers its own resolution when frames are late; only tried on an emulated graphics card |
+| Paddle follows the hand in the same frame | Done | Also in slow motion and while the picture is held |
 | Living backdrops that react | Done | Combos, Perfect hits, chains, bosses, time left, rows climbed and progress |
 | Endless changes as you climb | Done | Seven layers from the roofs to beyond the map |
 | Time attack reacts to the clock | Done | Dial, gears, music tempo, stopped time |

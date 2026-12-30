@@ -36,9 +36,10 @@ export function drawBall(g, sprites, x, y, r, hot, trail) {
   g.fill();
 }
 
-export function drawPaddle(g, x, y, w, h, skin, { cracks = 0, flip = false, squash = 0 } = {}) {
+export function drawPaddle(g, x, y, w, h, skin, { cracks = 0, flip = false, tilt = 0 } = {}) {
   g.save();
-  g.translate(x, y + squash * 3 * (flip ? -1 : 1));
+  g.translate(x, y);
+  g.rotate(tilt);
   if (flip) g.scale(1, -1);
   roundRect(g, -w / 2, -h / 2, w, h, h / 2);
   g.fillStyle = mix(skin.b, '#05070d', 0.45);
@@ -102,6 +103,7 @@ export class Renderer {
     this.maniaGlow = 0;
     this.stop = 0; // seconds of hit-stop left; the app holds the simulation meanwhile
     this.swingT = 9;
+    this.lean = this.lift = this.posed = 0; // how the paddle is held
     this.t = 0;
   }
 
@@ -863,7 +865,25 @@ export class Renderer {
     }
     if (p.hurtT > 0 && Math.floor(p.hurtT * 14) % 2 && sim.state === 'play') return;
     if (sim.state === 'lost' && sim.stats.livesLost && sim.lives <= 0) return;
-    for (const d of sim.decks) {
+    const dt = Math.min(0.05, Math.max(0, this.t - this.posed));
+    this.posed = this.t;
+    this.lean += (Math.max(-1, Math.min(1, p.vx / 2600)) - this.lean) * Math.min(1, dt * 16);
+    this.lift += ((p.swingT > 0 ? 1 : 0) - this.lift) * (1 - Math.exp(-dt * (p.swingT > 0 ? 60 : 18)));
+    // It strikes out at the ball and springs back, and gives a little under a hit.
+    const push = this.lift * 15 - 6 * Math.exp(-p.hitT * 13) * Math.cos(p.hitT * 36);
+    for (const deck of sim.decks) {
+      const d = { y: deck.y + deck.dir * push, dir: deck.dir };
+      // Moving fast leaves a streak of its own colour.
+      if (Math.abs(this.lean) > 0.25 && !this.calm) {
+        const far = this.lean * 90;
+        const streak = g.createLinearGradient(p.x - Math.sign(far) * p.w * 0.3 - far, 0, p.x, 0);
+        streak.addColorStop(0, rgba(this.skin.a, 0));
+        streak.addColorStop(1, rgba(this.skin.a, 0.5 * Math.abs(this.lean)));
+        g.fillStyle = streak;
+        const from = Math.min(p.x, p.x - far) - p.w * 0.45;
+        roundRect(g, from, d.y - PADDLE_H * 0.32, p.w * 0.9 + Math.abs(far), PADDLE_H * 0.64, PADDLE_H * 0.32);
+        g.fill();
+      }
       const ready = sim.heat >= 100 || sim.mania > 0;
       if (ready) {
         const w = p.w * 1.5;
@@ -872,7 +892,7 @@ export class Renderer {
         g.globalAlpha = 1;
       }
       const skin = p.chillT > 0 ? { a: '#eaffff', b: '#5fb9d0' } : this.skin;
-      drawPaddle(g, p.x, d.y, p.w, PADDLE_H, skin, { cracks: p.cracks, flip: d.dir > 0, squash: Math.max(0, 1 - p.hitT * 9) - (p.swingT > 0 ? 2 : 0) });
+      drawPaddle(g, p.x, d.y, p.w, PADDLE_H, skin, { cracks: p.cracks, flip: d.dir > 0, tilt: this.lean * 0.055 });
       if (sim.state === 'play') this.drawTiming(sim, d);
       if (sim.fx.laser) {
         g.fillStyle = '#c9673a';
