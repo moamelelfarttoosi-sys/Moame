@@ -21,7 +21,7 @@ function bottleKiln(g, x, base, w, h, color, light, lit) {
   g.save();
   body();
   g.clip();
-  g.fillStyle = rgba('#14040a', 0.24); // shaded side
+  g.fillStyle = rgba('#05070d', 0.24); // shaded side
   g.fillRect(x + w * 0.08, base - h, w, h);
   g.strokeStyle = rgba(lighten(color, 0.25), 0.35); // brick courses
   g.lineWidth = Math.max(1, h * 0.006);
@@ -117,7 +117,7 @@ function furnace(g, x, base, w, h, color, light) {
 }
 
 function snowFir(g, x, base, w, h, color) {
-  g.fillStyle = mix(color, '#14040a', 0.35);
+  g.fillStyle = mix(color, '#05070d', 0.35);
   g.fillRect(x - w * 0.05, base - h * 0.2, w * 0.1, h * 0.2);
   for (let i = 0; i < 3; i++) {
     const y = base - h * (0.12 + i * 0.26);
@@ -142,7 +142,7 @@ function signTower(g, x, base, w, h, color, light) {
   g.fillRect(x - w * 0.02, base - h * 1.18, w * 0.04, h * 0.2);
   g.fillStyle = light;
   for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) if ((r * 5 + c * 3 + Math.round(x)) % 4 === 0) g.fillRect(x - w * 0.28 + c * w * 0.15, base - h * 0.92 + r * h * 0.14, w * 0.08, h * 0.05);
-  g.strokeStyle = Math.round(x) % 2 ? '#ff3f8e' : light;
+  g.strokeStyle = Math.round(x) % 2 ? '#9a57e7' : light;
   g.lineWidth = w * 0.035;
   g.beginPath();
   g.roundRect(x + w * 0.24, base - h * 0.8, w * 0.2, h * 0.42, w * 0.05);
@@ -151,7 +151,7 @@ function signTower(g, x, base, w, h, color, light) {
 
 function stepTemple(g, x, base, w, h, color, light, lit) {
   for (let i = 0; i < 5; i++) {
-    g.fillStyle = mix(color, '#14040a', i % 2 ? 0.12 : 0);
+    g.fillStyle = mix(color, '#05070d', i % 2 ? 0.12 : 0);
     const s = w * (0.62 - i * 0.11);
     g.fillRect(x - s, base - (h * (i + 1)) / 7, s * 2, h / 7 + 1);
   }
@@ -283,7 +283,7 @@ export function paintFrame(g, r, world, arena = {}, place = {}, open = 1) {
   g.beginPath();
   g.roundRect(r.x - b + 4, r.y - b + 8, r.w + b * 2, r.h + b * 2, b * 1.5);
   g.fill();
-  g.fillStyle = mix(t.frame, '#14040a', 0.45);
+  g.fillStyle = mix(t.frame, '#05070d', 0.45);
   g.beginPath();
   g.roundRect(r.x - b, r.y - b, r.w + b * 2, r.h + b * 2, b * 1.5);
   g.fill();

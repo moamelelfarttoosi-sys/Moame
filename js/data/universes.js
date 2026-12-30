@@ -10,7 +10,7 @@ export const UNIVERSES = {
   ascent: { name: 'The Ascent', field: ['#3a2340', '#1a1430'], frame: '#c98f7a', accent: '#ffe6b8', brick: 'strata', burst: 'rubble', voice: 'stone', wipe: 'rise' },
   clockwork: { name: 'The Clockwork', field: ['#1d2f31', '#0c1719'], frame: '#c79a45', accent: '#ffd98a', brick: 'brass', burst: 'cogs', voice: 'brass', wipe: 'dial' },
   carnival: { name: 'The Paper Carnival', field: ['#2b1b4a', '#170e2b'], frame: '#f3e6cf', accent: '#ffe14a', brick: 'paper', burst: 'scraps', voice: 'paper', wipe: 'tear' },
-  theatre: { name: 'The Theatre', field: ['#2a0a16', '#0f0308'], frame: '#a8772a', accent: '#ffcf6b', brick: 'onyx', burst: 'embers', voice: 'onyx', wipe: 'curtain' },
+  theatre: { name: 'The Theatre', field: ['#14162e', '#070813'], frame: '#a8772a', accent: '#ffcf6b', brick: 'onyx', burst: 'embers', voice: 'onyx', wipe: 'curtain' },
   office: { name: 'The Drawing Office', field: ['#143f7a', '#0d2c5a'], frame: '#dfeaf7', accent: '#ffffff', brick: 'blueprint', burst: 'strokes', voice: 'pencil', wipe: 'grid' },
   phosphor: { name: 'The Phosphor Lab', field: ['#06201a', '#020c0a'], frame: '#2f8f6a', accent: '#7dffbf', brick: 'phosphor', burst: 'pixels', voice: 'blip', wipe: 'tube' },
   glasshouse: { name: 'The Glass Chapel', field: ['#1d1a33', '#0d0b1a'], frame: '#77708f', accent: '#fff0c8', brick: 'stained', burst: 'panes', voice: 'glass', wipe: 'iris' },

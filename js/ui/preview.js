@@ -57,7 +57,7 @@ export class Preview {
     this.trail.forEach(([x, y], i) => {
       if (!i) return;
       g.globalAlpha = (i / 14) * 0.6;
-      g.strokeStyle = look.trail.b === 'prism' ? ['#e5482d', '#f2a71b', '#25b7a6', '#3c70d6', '#cc5288'][i % 5] : look.trail.b;
+      g.strokeStyle = look.trail.b === 'prism' ? ['#c9673a', '#e6b04a', '#2fa394', '#3f6fd0', '#9668cc'][i % 5] : look.trail.b;
       g.lineWidth = i * 0.8;
       g.beginPath();
       g.moveTo(...this.trail[i - 1]);

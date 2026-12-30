@@ -11,7 +11,7 @@ import { ITEM, ITEMS } from './data/items.js';
 import { POWERUPS } from './data/powerups.js';
 import { LEVELS, worldOf } from './data/levels.js';
 import { Renderer } from './render/renderer.js';
-import { TitleWall } from './render/title.js';
+import { Monument } from './render/monument.js';
 import { paintFrame } from './render/scene.js';
 import { Living } from './render/universes.js';
 import { UNIVERSES, universeOf } from './data/universes.js';
@@ -47,13 +47,17 @@ class App {
     this.audio = new AudioEngine();
     this.renderer = new Renderer($('field'));
     this.living = new Living($('scene'));
+    this.title = new Monument($('monument'));
+    this.title.onRally = n => { if (n === 10) this.discover('kiln'); };
+    this.title.onHit = n => { if (n) this.audio.sound('hit'); }; // only the player's own strikes are heard
+    this.owed = 0; // time the tower has not been told about yet
+    this.count = 0;
     this.cards = []; // small living backdrops on the page
     this.hud = new Hud();
     this.layout = {};
     this.state = 'menu'; // menu | play | pause | result
     this.screen = '';
     this.session = null;
-    this.title = null;
     this.acc = 0;
     this.last = 0;
     this.applySettings();
@@ -62,6 +66,8 @@ class App {
     this.resize();
     this.audio.play('menu');
     this.go('home');
+    this.title.enter();
+    $('screen').classList.add('arriving');
     $('boot').remove();
     window.claude?.use?.('downloads').then(d => { this.saver = d; }, () => {});
     if (this.save.recovered) this.toast('Saved progress could not be read', 'Starting fresh. The old data was set aside.', 'bad');
@@ -77,6 +83,7 @@ class App {
     this.renderer.setOptions(settings);
     this.renderer.setCosmetics(look);
     this.living.calm = this.hud.calm = settings.calm;
+    this.title.calm = settings.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   // ---- Places ----
@@ -100,11 +107,10 @@ class App {
     this.living.draw();
     this.cards = [...$('screen').querySelectorAll('[data-live]')].map((c, i) => {
       const card = new Living(c);
-      const box = c.getBoundingClientRect();
       card.calm = this.living.calm;
       card.set(c.dataset.live, world, 11 + i);
       Object.assign(card.s, { left: 0.7, done: 0.5, t: i * 3.1, depth: 14 });
-      card.resize(Math.round(box.width), Math.round(box.height), Math.min(1.5, devicePixelRatio || 1));
+      card.resize(c.offsetWidth, c.offsetHeight, Math.min(1.5, devicePixelRatio || 1));
       card.draw();
       return card;
     });
@@ -153,6 +159,7 @@ class App {
     if (late) this.toast('Welcome back', `${plural(late, 'finished reward')} from before ${late > 1 ? 'were' : 'was'} added for you.`);
     const menu = this.state === 'menu' && !!name;
     const from = this.state === 'pause' ? 'pause' : '';
+    const was = this.screen;
     this.screen = name;
     this.extra = extra;
     const root = $('screen');
@@ -161,20 +168,10 @@ class App {
     root.className = menu && name === 'home' ? '' : 'dim';
     root.scrollTop = 0;
     document.body.classList.toggle('menus', menu);
-    this.paintHead();
-    this.title = null;
-    if (name === 'home') {
-      this.title = new TitleWall($('title'));
-      this.title.onRally = n => { if (n === 10) this.discover('kiln'); };
-      const c = $('title');
-      const aim = e => { if (this.title) this.title.pointer = e.clientX - c.getBoundingClientRect().left; };
-      const drop = () => { if (this.title) this.title.pointer = null; };
-      c.addEventListener('pointerdown', aim);
-      c.addEventListener('pointermove', aim);
-      c.addEventListener('pointerleave', drop);
-      c.addEventListener('pointercancel', drop);
-      this.resizeTitle();
-    }
+    this.paintHead(was);
+    this.sink();
+    this.title.gild(this.save.data.stars);
+    this.title.go(TAB_OF[name] ?? 'home');
     paintArt(root);
     this.scenery();
     const primary = root.querySelector('.go') ?? root.querySelector('[data-back]') ?? root.querySelector('button:not(:disabled)');
@@ -183,12 +180,20 @@ class App {
     if (name) this.focusT = setTimeout(() => { if (!$('dialog').open) primary?.focus({ preventScroll: true, focusVisible: false }); }, name === 'result' ? 700 : 60);
   }
 
-  paintHead() {
+  // The tower dims as the page is scrolled over it.
+  sink() {
+    const root = $('screen');
+    const deep = this.screen === 'home' ? Math.min(1, root.scrollTop / (innerHeight * 0.55)) : 0;
+    $('monument').style.opacity = 1 - deep * 0.82;
+    $('head').style.setProperty('--deep', this.screen === 'home' ? deep : 1);
+  }
+
+  paintHead(was) {
     const head = $('head');
     head.hidden = !document.body.classList.contains('menus');
     if (head.hidden) return;
     this.alerts = this.save.alerts(dayKey());
-    head.innerHTML = chrome(this.save.data, this.screen, this.alerts);
+    head.innerHTML = chrome(this.save.data, this.screen, this.alerts, was);
     paintArt(head);
   }
 
@@ -424,6 +429,36 @@ class App {
   }
 
   // ---- Wiring ----
+  // Home only: drag to turn the tower, tap a brick to send the ball at it.
+  touchTower(root) {
+    let grip = null;
+    const { title } = this;
+    root.addEventListener('pointerdown', e => {
+      if (e.target.closest('.play')) return title.charge();
+      if (this.screen === 'home' && e.target.closest('.hero') && !e.target.closest('button')) grip = { x: e.clientX, y: e.clientY, moved: 0 };
+    });
+    root.addEventListener('pointermove', e => {
+      if (this.screen !== 'home') return;
+      const play = e.target.closest('.play');
+      if (play) {
+        const r = play.getBoundingClientRect();
+        play.style.setProperty('--mx', `${e.clientX - r.left}px`);
+        play.style.setProperty('--my', `${e.clientY - r.top}px`);
+      }
+      if (e.pointerType === 'mouse') title.aim = [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
+      if (!grip) return;
+      const dx = e.clientX - grip.x;
+      grip.x = e.clientX;
+      grip.moved += Math.abs(dx) + Math.abs(e.clientY - grip.y) * 0.1;
+      title.turnBy(-dx * 0.008);
+    });
+    root.addEventListener('pointerup', e => {
+      if (grip && grip.moved < 8) title.tap(e.clientX, e.clientY);
+      grip = null;
+    });
+    root.addEventListener('pointercancel', () => { grip = null; });
+  }
+
   bind() {
     for (const id of ['head', 'screen', 'dialog']) $(id).addEventListener('click', e => this.click(e));
     $('dialog').addEventListener('click', e => { if (e.target === $('dialog')) this.shut(); }); // the backdrop
@@ -439,6 +474,8 @@ class App {
       this.applySettings();
       this.save.write();
     });
+    root.addEventListener('scroll', () => this.sink(), { passive: true });
+    this.touchTower(root);
     root.addEventListener('change', e => { if (e.target.dataset.set === 'sfx') this.audio.sound('power'); });
     $('pause').addEventListener('click', () => { this.audio.unlock(); this.pause(); });
     $('heat').addEventListener('click', () => { this.act(); $('heat').blur(); });
@@ -469,8 +506,9 @@ class App {
     if (claim) return this.claim(claim);
     this.audio.sound(b.classList.contains('icon') ? 'back' : 'click');
     if (go) {
-      this.go(go);
-      if (scroll) $('screen').querySelector(scroll)?.scrollIntoView({ block: 'center' });
+      const here = scroll && go === this.screen;
+      if (!here) this.go(go);
+      if (scroll) $('screen').querySelector(scroll)?.scrollIntoView({ block: 'center', behavior: here && !this.title.calm ? 'smooth' : 'auto' });
     } else if (play) this.start(JSON.parse(play));
     else if (flip) {
       const s = this.save.data.settings;
@@ -641,13 +679,6 @@ class App {
     if (this.session) this.renderer.resize(fw, fh, dpr);
     this.scenery();
     this.paintField();
-    this.resizeTitle();
-  }
-
-  resizeTitle() {
-    if (!this.title) return;
-    const r = $('title').getBoundingClientRect();
-    this.title.resize(r.width, r.height, Math.min(2, devicePixelRatio || 1));
   }
 
   // ---- Loop ----
@@ -655,12 +686,21 @@ class App {
     requestAnimationFrame(t => this.frame(t));
     const dt = this.last ? Math.min(0.05, Math.max(0, (now - this.last) / 1000)) : 0;
     this.last = now;
-    if (this.title) {
-      this.title.update(dt);
-      this.title.draw(ITEM[this.save.data.look.paddle], ITEM[this.save.data.look.trail]);
-    }
+    // The tower stands behind every page that has no place of its own. It runs
+    // at full rate on Home and at half elsewhere, where a page covers it.
+    const { title } = this;
+    if (this.state === 'menu' && document.body.dataset.place === 'town') {
+      title.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio || 1));
+      const front = this.screen === 'home' && !$('dialog').open;
+      if (front) title.judge(dt);
+      this.owed += dt;
+      if (++this.count % (front ? title.every : 2 * title.every) === 0) {
+        title.update(Math.min(0.1, this.owed));
+        title.draw();
+        this.owed = 0;
+      }
+    } else this.living.frame(dt);
     this.preview?.frame(dt);
-    this.living.frame(dt);
     for (const c of this.cards) c.s.t += dt * (c.calm ? 0.35 : 1);
     // One small backdrop is redrawn each frame, in turn, and only if on show.
     const card = this.cards.length ? this.cards[++this.turn % this.cards.length] : null;

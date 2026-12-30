@@ -13,12 +13,11 @@ import { levelOf } from '../meta/level.js';
 import { adviceFor, timing } from '../meta/coach.js';
 import { shortDate } from '../meta/dates.js';
 import { HUB } from './hub.js';
-import { fmt, plural, clockTime, icon, star, stars, gems, pay, art, diorama, spec, rarity, sourceOf, top } from './kit.js';
-import { universeOf } from '../data/universes.js';
+import { fmt, plural, clockTime, icon, star, stars, gems, pay, art, portal, spec, rarity, sourceOf, top } from './kit.js';
 
 const best = n => (n ? `Best ${fmt(n)}` : 'Not played yet');
 const pips = n => `<span class="pips" role="img" aria-label="Difficulty ${n} of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
-const modeCard = (c, attr, id, name, about, hard, reward, foot) => `<button class="card ${c}" ${attr}>${diorama(universeOf(id), id, 250, 120)}<h3>${name}</h3><p>${about}</p><dl><div><dt>Difficulty</dt><dd>${pips(hard)}</dd></div><div><dt>Rewards</dt><dd>${reward}</dd></div></dl><span class="foot">${foot}</span></button>`;
+const mode = (id, attr, k, name, about, hard, reward, foot) => portal(id, attr, `<h3>${name}</h3><small>${foot}</small><p>${about}</p><span class="meta">${pips(hard)}<span>${reward}</span></span>`, { k, cls: k ? '' : 'big-one' });
 
 const build = held => { const list = Object.entries(held); return list.length ? `<ul class="build" aria-label="Your abilities">${list.map(([id, n]) => `<li class="k-${PERKS[id].kind}" title="${PERKS[id].about}">${PERKS[id].name}${n > 1 ? ` ×${n}` : ''}</li>`).join('')}</ul>` : ''; };
 
@@ -30,15 +29,15 @@ export const SCREENS = {
     const missions = MISSIONS.filter(m => d.done[`m-${m.id}`]).length;
     const labs = EXPERIMENTS.filter(m => d.done[`x-${m.id}`]).length;
     const bosses = BOSS_ORDER.filter(b => d.bosses[b]).length;
-    return `<div class="page">${top('Play', null, `<button class="btn small" data-go="guide">${icon('book')}Field guide</button>`)}<div class="cards">
-      ${modeCard('c0', 'data-go="stages"', 'classic', 'Classic', 'Forty stages across the five districts of the town, each guarded by a boss.', 2, '10 shards a star', `${sum} of 120 stars`)}
-      ${modeCard('c4', 'data-go="chaos"', 'chaos', 'Chaos Run', 'Twelve random walls and four bosses. Choose an ability after each stage and see what it turns into.', 4, 'Portraits, shards and a title', save.run ? `Stage ${save.run.n + 1}, waiting for you` : d.stats.bestStage ? `Furthest: stage ${d.stats.bestStage} of 12` : 'Not played yet')}
-      ${modeCard('c2', 'data-go="daily"', 'daily', 'Daily', 'One shared wall, and one mystery with a rule nobody tells you.', 3, 'Shards every day', d.solved[today] ? 'Today’s mystery solved' : 'New today')}
-      ${modeCard('c2', spec({ mode: 'endless' }), 'endless', 'Endless', 'The wall keeps sinking. Hold it above the line for as long as you can.', 3, 'XP for every brick', d.best.endless ? `Best ${fmt(d.best.endless)}, row ${d.stats.bestDepth}` : 'Not played yet')}
-      ${modeCard('c1', spec({ mode: 'time' }), 'time', 'Time attack', 'Two minutes. Every wall you clear buys fifteen seconds more.', 3, 'Up to three medals', best(d.best.time))}
-      ${modeCard('c3', 'data-go="missions"', 'challenge', 'Challenge', 'Twelve missions, each with its own rule to beat.', 4, '25 shards a mission', `${missions} of 12 complete`)}
-      ${modeCard('c1', 'data-go="bosses"', 'boss', 'Boss', 'Face the five bosses one at a time, or all of them in the gauntlet.', 5, 'Portraits and 30 shards', `${bosses} of 5 defeated`)}
-      ${modeCard('c5', 'data-go="lab"', 'lab', 'Experimental', 'Six walls where the physics have been tampered with.', 3, '25 shards a wall', `${labs} of 6 cleared`)}
+    return `<div class="page gallery">${top('Play', null, `<button class="btn small" data-go="guide">${icon('book')}Field guide</button>`)}<div class="portals">
+      ${mode('classic', 'data-go="stages"', 0, 'Classic', 'Forty stages across the five districts of the town, each guarded by a boss.', 2, '10 shards a star', `${sum} of 120 stars`)}
+      ${mode('chaos', 'data-go="chaos"', 1, 'Chaos Run', 'Twelve random walls and four bosses. Choose an ability after each stage and see what it turns into.', 4, 'Portraits, shards and a title', save.run ? `Stage ${save.run.n + 1}, waiting for you` : d.stats.bestStage ? `Furthest: stage ${d.stats.bestStage} of 12` : 'Not played yet')}
+      ${mode('daily', 'data-go="daily"', 2, 'Daily', 'One shared wall, and one mystery with a rule nobody tells you.', 3, 'Shards every day', d.solved[today] ? 'Today’s mystery solved' : 'New today')}
+      ${mode('endless', spec({ mode: 'endless' }), 3, 'Endless', 'The wall keeps sinking. Hold it above the line for as long as you can.', 3, 'XP for every brick', d.best.endless ? `Best ${fmt(d.best.endless)}, row ${d.stats.bestDepth}` : 'Not played yet')}
+      ${mode('time', spec({ mode: 'time' }), 4, 'Time attack', 'Two minutes. Every wall you clear buys fifteen seconds more.', 3, 'Up to three medals', best(d.best.time))}
+      ${mode('challenge', 'data-go="missions"', 5, 'Challenge', 'Twelve missions, each with its own rule to beat.', 4, '25 shards a mission', `${missions} of 12 complete`)}
+      ${mode('boss', 'data-go="bosses"', 6, 'Boss', 'Face the five bosses one at a time, or all of them in the gauntlet.', 5, 'Portraits and 30 shards', `${bosses} of 5 defeated`)}
+      ${mode('lab', 'data-go="lab"', 7, 'Experimental', 'Six walls where the physics have been tampered with.', 3, '25 shards a wall', `${labs} of 6 cleared`)}
     </div></div>`;
   },
 

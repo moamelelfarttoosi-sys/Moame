@@ -21,7 +21,7 @@ const TIERS = { 2: ['Double', 0], 3: ['Triple', 0], 4: ['Amazing combo', 1], 6: 
 const ECHO = { a: '#d8f8ff', b: '#5cc8ee' };
 export function drawBall(g, sprites, x, y, r, hot, trail) {
   const a = trail.b === 'prism' ? '#ffd0e4' : trail.a;
-  const b = trail.b === 'prism' ? '#cc5288' : trail.b;
+  const b = trail.b === 'prism' ? '#9668cc' : trail.b;
   g.globalCompositeOperation = 'lighter';
   const R = r * (hot ? 5.4 : 3.2);
   g.drawImage(sprites.glow(hot ? '#ff7a2a' : b), x - R, y - R, R * 2, R * 2);
@@ -41,7 +41,7 @@ export function drawPaddle(g, x, y, w, h, skin, { cracks = 0, flip = false, squa
   g.translate(x, y + squash * 3 * (flip ? -1 : 1));
   if (flip) g.scale(1, -1);
   roundRect(g, -w / 2, -h / 2, w, h, h / 2);
-  g.fillStyle = mix(skin.b, '#14040a', 0.45);
+  g.fillStyle = mix(skin.b, '#05070d', 0.45);
   g.fill();
   const grad = g.createLinearGradient(0, -h / 2, 0, h / 2);
   grad.addColorStop(0, skin.a);
@@ -52,10 +52,10 @@ export function drawPaddle(g, x, y, w, h, skin, { cracks = 0, flip = false, squa
   roundRect(g, -w / 2 + h * 0.5, -h / 2 + 2.5, w - h, 3.5, 2);
   g.fillStyle = 'rgba(255,255,255,.65)';
   g.fill();
-  g.fillStyle = mix(skin.b, '#14040a', 0.25);
+  g.fillStyle = mix(skin.b, '#05070d', 0.25);
   for (const s of [-1, 1]) g.fillRect(s * (w / 2 - h * 0.95) - 2, -h / 2, 4, h - 3);
   if (cracks) {
-    g.strokeStyle = '#2a0812';
+    g.strokeStyle = '#11151f';
     g.lineWidth = 2;
     for (let i = 0; i < cracks; i++) {
       const c = i ? w * 0.22 : -w * 0.16;
@@ -168,7 +168,7 @@ export class Renderer {
         break;
       case 'score': fx.points(e.x, e.y, e.pts); break;
       case 'combo': {
-        const color = ['#fff1d9', '#fff1d9', '#ffe08a', '#ffc23d', '#ff9a3a', '#ff9a3a', '#ff6a8a', '#ff6a8a', '#ffd36b'][e.mult];
+        const color = ['#fff1d9', '#fff1d9', '#ffe08a', '#ffc23d', '#ff9a3a', '#ff9a3a', '#b17dec', '#b17dec', '#ffd36b'][e.mult];
         const [word, tier] = TIERS[e.mult] ?? ['', 0];
         this.say(`${word} ×${e.mult}`.trim(), color, 50 + e.mult * 6, tier);
         if (TIERS[e.mult]) fx.ring(e.x, e.y, 60 + e.mult * 26, color, 0.5, 4 + e.mult);
@@ -228,9 +228,9 @@ export class Renderer {
       case 'fuse': fx.sparks(e.x, e.y, '#ffc23d', 12, 420); break;
       case 'power': {
         const p = POWERUPS[e.kind];
-        fx.ring(e.x, e.y, 60, p.bad ? '#ff6a4a' : '#fff1d9', 0.4, 6);
+        fx.ring(e.x, e.y, 60, p.bad ? '#f19858' : '#fff1d9', 0.4, 6);
         this.icons.push({ kind: e.kind, x: e.x, y: e.y - 20, bad: p.bad, t: 0 });
-        fx.text(e.x, e.y - 34, p.name, p.bad ? '#ff8a6a' : '#fff1d9', 26, 1.1);
+        fx.text(e.x, e.y - 34, p.name, p.bad ? '#f4aa75' : '#fff1d9', 26, 1.1);
         break;
       }
       case 'shard': fx.sparks(e.x, e.y, '#ffd36b', 4, 160); break;
@@ -278,7 +278,7 @@ export class Renderer {
       case 'borrow': this.burstAll(e.x, e.y, 2); this.say(PERKS[e.id].name, '#ff9adb', 60, 2, PERKS[e.id].about); break;
       case 'met':
         if (e.k === 'cat') { for (let i = 0; i < 5; i++) fx.add({ kind: 'star', x: e.x, y: e.y - 20, vx: (i - 2) * 46, vy: -150, drag: 2, va: 2, s: 9, life: 1, color: '#ff9fb0' }); fx.text(e.x, e.y - 50, 'Prrt?', '#ffd0a0', 26, 1.4); }
-        else { fx.burst('petals', { x: e.x, y: e.y, w: 60, h: 60 }, ['#e5482d', '#fff1d9'], 1); fx.ring(e.x, e.y, 80, '#fff1d9', 0.4, 8); }
+        else { fx.burst('petals', { x: e.x, y: e.y, w: 60, h: 60 }, ['#c9673a', '#fff1d9'], 1); fx.ring(e.x, e.y, 80, '#fff1d9', 0.4, 8); }
         break;
       case 'lit': fx.ring(e.x, e.y, 60, '#fff0be', 0.35, 6); break;
       case 'corners': this.say('Four corners', '#ffd23f', 70, 3, 'The whole wall turns to gold'); fx.ring(e.x, e.y, 460, '#ffd23f', 0.9, 14); break;
@@ -291,7 +291,7 @@ export class Renderer {
         else this.say(sim.cfg.timeIsWin ? 'Time!' : 'Wall down', this.uni.accent, 74, 2);
         break;
       }
-      case 'breach': this.kick(16); this.say('Breached', '#ff8a6a', 72); break;
+      case 'breach': this.kick(16); this.say('Breached', '#f4aa75', 72); break;
       case 'board': this.bossT = 0; this.say(sim.boss ? sim.boss.def.name : sim.board.twist?.name ?? `Wall ${e.n}`, '#fff1d9', 60); break;
       case 'door': fx.ring(e.x, e.y, 90, '#ffd36b', 0.8, 8); fx.text(e.x, e.y - 40, 'A way in', '#ffd36b', 28, 1.8); this.light(e.x, e.y, 260, 1); break;
       case 'room': fx.clear(); this.trails.clear(); this.flash = 0.5; this.say(e.name, '#ffd36b', 58); break;
@@ -299,7 +299,7 @@ export class Renderer {
       case 'solved': fx.ring(e.x, e.y, 420, '#8ff0e0', 0.9, 12); fx.sparks(e.x, e.y, '#8ff0e0', 40, 520); this.say('That’s it!', '#8ff0e0', 64, 2); break;
       case 'mirror': fx.bolt(e.x, e.y, e.x2, e.y2, '#d8fbff', 0.22); break;
       case 'guardDown': this.say('Open!', '#8ff0e0', 56); fx.ring(e.x, e.y, 220, '#8ff0e0', 0.6, 10); break;
-      case 'guardUp': fx.ring(e.x, e.y, 130, '#ff8a6a', 0.5, 8); break;
+      case 'guardUp': fx.ring(e.x, e.y, 130, '#f4aa75', 0.5, 8); break;
       case 'surge': fx.ring(e.x, e.y, 520, '#ffe14a', 0.7, 6); this.kick(4); break;
       case 'shift': fx.ring(e.x, e.y, 300, '#b9a8ff', 0.6, 10); this.kick(8); break;
       default:
@@ -349,7 +349,7 @@ export class Renderer {
     if (this.maniaGlow > 0.01) {
       const grad = g.createLinearGradient(0, H, 0, 0);
       grad.addColorStop(0, rgba('#ff6a1f', 0.42 * this.maniaGlow));
-      grad.addColorStop(1, rgba('#c01f3a', 0.16 * this.maniaGlow));
+      grad.addColorStop(1, rgba('#6b33ac', 0.16 * this.maniaGlow));
       g.fillStyle = grad;
       g.fillRect(-20, -20, W + 40, H + 40);
     }
@@ -414,7 +414,7 @@ export class Renderer {
       g.scale(k, k);
       g.beginPath();
       g.arc(0, 0, 21, 0, TAU);
-      g.fillStyle = i.bad ? '#8f2a20' : POWERUPS[i.kind].color;
+      g.fillStyle = i.bad ? '#875028' : POWERUPS[i.kind].color;
       g.fill();
       g.lineWidth = 3;
       g.strokeStyle = '#fff1d9';
@@ -449,7 +449,7 @@ export class Renderer {
       if (b.type === 'heart') {
         const p = 26 + 9 * Math.sin(this.t * 5) + Math.min(16, b.t * 3);
         g.globalCompositeOperation = 'lighter';
-        g.drawImage(sprites.glow('#ff5a2a'), b.x - p * 1.6, b.y - p, p * 3.2, p * 2);
+        g.drawImage(sprites.glow('#ef853a'), b.x - p * 1.6, b.y - p, p * 3.2, p * 2);
         g.globalCompositeOperation = 'source-over';
       }
       const f = b.falling;
@@ -494,7 +494,7 @@ export class Renderer {
     const a = Math.min(1, s.t * 6, (2.8 - s.t) * 4);
     g.save();
     g.globalAlpha = a;
-    g.font = '700 23px Outfit, sans-serif';
+    g.font = '700 23px "Instrument Sans", sans-serif';
     const w = g.measureText(s.line).width + 36;
     const x = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, b.x));
     const y = b.y + (b.r || b.h / 2) + 62;
@@ -506,7 +506,7 @@ export class Renderer {
     g.lineTo(b.x + 11, y - 23);
     g.lineTo(b.x, y - 40);
     g.fill();
-    g.fillStyle = '#3a1216';
+    g.fillStyle = '#10151f';
     g.textAlign = 'center';
     g.fillText(s.line, x, y + 6);
     g.restore();
@@ -567,7 +567,7 @@ export class Renderer {
         g.drawImage(this.sprites.glow(c), e.x - 60, e.y - 60, 120, 120);
         g.beginPath();
         g.arc(e.x, e.y, 17, 0, TAU);
-        g.fillStyle = '#12030a';
+        g.fillStyle = '#07090d';
         g.fill();
       }
     }
@@ -607,7 +607,7 @@ export class Renderer {
         for (const s of [-1, 1]) {
           g.beginPath();
           g.arc(s * (e.len / 2 - 9), -1, 4, 0, TAU);
-          g.fillStyle = '#e5482d';
+          g.fillStyle = '#c9673a';
           g.fill();
         }
         g.restore();
@@ -617,17 +617,17 @@ export class Renderer {
         g.fill();
         g.beginPath();
         g.arc(e.x, e.y, 6, 0, TAU);
-        g.fillStyle = '#f2a71b';
+        g.fillStyle = '#e6b04a';
         g.fill();
       } else if (e.k === 'bumper') {
         const r = e.r * (e.hitT < 0.15 ? 1.18 : 1);
         g.beginPath();
         g.arc(e.x, e.y + 4, r, 0, TAU);
-        g.fillStyle = '#5a1420';
+        g.fillStyle = '#262f42';
         g.fill();
         g.beginPath();
         g.arc(e.x, e.y, r, 0, TAU);
-        g.fillStyle = '#e5482d';
+        g.fillStyle = '#c9673a';
         g.fill();
         g.beginPath();
         g.arc(e.x, e.y, r * 0.68, 0, TAU);
@@ -635,7 +635,7 @@ export class Renderer {
         g.fill();
         g.beginPath();
         g.arc(e.x, e.y, r * 0.38, 0, TAU);
-        g.fillStyle = e.hitT < 0.15 ? '#ffd36b' : '#e5482d';
+        g.fillStyle = e.hitT < 0.15 ? '#ffd36b' : '#c9673a';
         g.fill();
       } else if (e.k === 'door') {
         const s = Math.min(1, e.t * 2.5);
@@ -679,7 +679,7 @@ export class Renderer {
     if (h) {
       const fade = Math.min(1, h.t);
       g.globalAlpha = fade * (h.t < 2.5 ? 0.55 + 0.45 * Math.sin(h.t * 14) : 1);
-      g.drawImage(this.sprites.glow('#f2a71b'), h.x - 64, h.y - 64, 128, 128);
+      g.drawImage(this.sprites.glow('#e6b04a'), h.x - 64, h.y - 64, 128, 128);
       g.lineWidth = 8;
       g.strokeStyle = '#d38a0e';
       g.beginPath();
@@ -723,7 +723,7 @@ export class Renderer {
       for (let i = 1; i < t.length; i++) {
         const f = i / t.length;
         const color = tone.b === 'prism' ? GLAZES[(i + Math.floor(this.t * 12)) % 6] : mix(tone.b, tone.a, f);
-        g.strokeStyle = rgba(hot && !b.echo ? mix('#ef3a1a', '#ffe08a', f) : b.charge > 1 ? '#ffe08a' : color, f * (b.echo ? 0.4 : 0.65));
+        g.strokeStyle = rgba(hot && !b.echo ? mix('#df752a', '#ffe08a', f) : b.charge > 1 ? '#ffe08a' : color, f * (b.echo ? 0.4 : 0.65));
         g.lineWidth = b.r * 1.7 * f;
         g.lineCap = 'round';
         g.beginPath();
@@ -771,7 +771,7 @@ export class Renderer {
         g.restore();
       } else if (p.shard) {
         const c = Math.cos(p.t * 6);
-        g.drawImage(sprites.glow('#f2a71b'), p.x - 16, p.y - 16, 32, 32);
+        g.drawImage(sprites.glow('#e6b04a'), p.x - 16, p.y - 16, 32, 32);
         g.beginPath();
         g.moveTo(p.x, p.y - 9);
         g.lineTo(p.x + 6 * c, p.y);
@@ -819,7 +819,7 @@ export class Renderer {
         g.strokeStyle = '#3aa9c0';
         g.stroke();
       } else {
-        g.drawImage(sprites.glow('#ff5a7a'), -26, -26, 52, 52);
+        g.drawImage(sprites.glow('#a86fea'), -26, -26, 52, 52);
         g.beginPath();
         g.arc(0, 0, 8, 0, TAU);
         g.fillStyle = '#ffe3ea';
@@ -846,7 +846,7 @@ export class Renderer {
     }
     g.fillStyle = '#ffb08a';
     for (const l of sim.lasers) {
-      g.drawImage(sprites.glow('#ff5a2a'), l.x - 14, l.y - 20, 28, 44);
+      g.drawImage(sprites.glow('#ef853a'), l.x - 14, l.y - 20, 28, 44);
       g.fillRect(l.x - 2, l.y - 12, 4, 22);
     }
   }
@@ -875,7 +875,7 @@ export class Renderer {
       drawPaddle(g, p.x, d.y, p.w, PADDLE_H, skin, { cracks: p.cracks, flip: d.dir > 0, squash: Math.max(0, 1 - p.hitT * 9) - (p.swingT > 0 ? 2 : 0) });
       if (sim.state === 'play') this.drawTiming(sim, d);
       if (sim.fx.laser) {
-        g.fillStyle = '#e5482d';
+        g.fillStyle = '#c9673a';
         for (const s of [-1, 1]) {
           roundRect(g, p.x + s * (p.w / 2 - 10) - 5, d.y - 19, 10, 16, 3);
           g.fill();
@@ -923,10 +923,10 @@ export class Renderer {
     roundRect(g, p.x - (p.w / 2) * PERFECT, d.y - 4, p.w * PERFECT, 5, 2.5);
     g.fill();
     if (this.teach && live) {
-      g.font = '800 30px Outfit, sans-serif';
+      g.font = '700 30px "Instrument Sans", sans-serif';
       g.textAlign = 'center';
       g.lineWidth = 7;
-      g.strokeStyle = 'rgba(28,6,12,.8)';
+      g.strokeStyle = 'rgba(7,10,17,.8)';
       const x = Math.max(80, Math.min(W - 80, p.x));
       g.strokeText('Press now', x, d.y + 48);
       g.fillStyle = '#ffe08a';

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="ground">#2a0914</color>
+  <color name="ground">#070a11</color>
   <style name="Game" parent="@android:style/Theme.Material.NoActionBar">
     <item name="android:windowBackground">@color/ground</item>
     <item name="android:statusBarColor">@android:color/transparent</item>

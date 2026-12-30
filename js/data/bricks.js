@@ -1,6 +1,6 @@
 // Brick catalogue. `code` is the character used in level layouts.
 // Clay uses the digits 1-6, one per glaze colour.
-export const GLAZES = ['#e5482d', '#f2a71b', '#f3dcb8', '#25b7a6', '#3c70d6', '#cc5288'];
+export const GLAZES = ['#c9673a', '#e6b04a', '#dde2ea', '#2fa394', '#3f6fd0', '#9668cc'];
 
 export const BRICKS = {
   clay: { hp: 1, pts: 50, name: 'Clay', about: 'One hit.' },

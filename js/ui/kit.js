@@ -3,6 +3,7 @@
 import { ITEM, RARITY } from '../data/items.js';
 import { EVENTS } from '../data/events.js';
 import { BOSSES } from '../game/boss.js';
+import { universeOf } from '../data/universes.js';
 import { levelOf } from '../meta/level.js';
 
 export const fmt = n => Math.round(n).toLocaleString('en');
@@ -10,10 +11,11 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)}
 export const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 export const clockTime = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
+// Line icons on a 24 grid, one weight, square joints like the bricks.
 const PATHS = {
-  lock: 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11', tick: 'M5 12.5l4.5 4.5L19 7.5', back: 'M14.5 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18',
-  home: 'M4 20.5h16M6 20.5c-1.5-6 1-8 2.5-12L9 3.5h6l.5 5c1.5 4 4 6 2.5 12M10 20.5v-3a2 2 0 0 1 4 0v3', play: 'M3 5h7v4H3zM14 5h7v4h-7zM6 20h12M12 14.5h.01',
-  events: 'M5 21V4M5 4.5c5-3 8 3 14 0v9c-6 3-9-3-14 0', ranks: 'M3 21v-7h6v7M9 21V7h6v14M15 21v-10h6v10M2 21h20', profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 21c.5-5 3.5-7 7.5-7s7 2 7.5 7',
+  lock: 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11M12 14.5v2', tick: 'M5 12.5l4.5 4.5L19 7.5', back: 'M14.5 5l-7 7 7 7', next: 'M9.5 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18',
+  home: 'M12 2.5l1.8 1.8L12 6.1l-1.8-1.8zM8.5 8.5h7v4h-7zM7 12.5h10v4H7zM5 16.5h14v4H5zM12 12.5v4', play: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  events: 'M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z', ranks: 'M9 20.5v-15h6v15M3 20.5v-9h6M15 9h6v11.5M2 20.5h20', profile: 'M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5v-1.5a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4v1.5',
   bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', share: 'M12 15V4M8 7.5L12 3.5l4 4M6 12H5v8h14v-8h-1', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2', book: 'M4 5c4-1.5 6-.5 8 1 2-1.5 4-2.5 8-1v14c-4-1.5-6-.5-8 1-2-1.5-4-2.5-8-1zM12 6v14',
 };
@@ -26,8 +28,8 @@ export const pay = ({ shards, xp, item }) => `<span class="pay">${shards ? gems(
 
 export const art = (kind, id, w, h) => `<canvas data-art="${kind}" data-id="${id}" width="${w}" height="${h}" style="width:${w}px;height:${h}px" aria-hidden="true"></canvas>`;
 export const artFill = (kind, id, cls = '') => `<canvas data-art="${kind}" data-id="${id}" data-fit class="${cls}" aria-hidden="true"></canvas>`;
-// A small living backdrop with a mode's emblem in front of it.
-export const diorama = (universe, id, w, h) => `<span class="diorama"><canvas data-live="${universe}" aria-hidden="true"></canvas>${art('mode', id, w, h)}</span>`;
+// A window onto a mode's place: its living backdrop fills the whole control.
+export const portal = (id, attr, inner, { cls = '', k = 0 } = {}) => `<button class="portal m-${id} ${cls}" style="--k:${k}" ${attr}><canvas data-live="${universeOf(id)}" aria-hidden="true"></canvas><span class="in">${inner}</span></button>`;
 export const portrait = (look, size) => art('portrait', `${look.avatar}/${look.frame}`, size, size);
 
 export const spec = s => `data-play='${esc(JSON.stringify(s))}'`;
@@ -62,12 +64,14 @@ export function sourceOf(item) {
 const NAV = [['home', 'Home', 'home'], ['modes', 'Play', 'play'], ['events', 'Events', 'events'], ['ranks', 'Compete', 'ranks'], ['profile', 'Profile', 'profile']];
 export const TAB_OF = { home: 'home', daily: 'home', chaos: 'modes', modes: 'modes', stages: 'modes', missions: 'modes', bosses: 'modes', lab: 'modes', events: 'events', ranks: 'ranks', duels: 'ranks', records: 'ranks', profile: 'profile', achievements: 'profile', collection: 'profile', stats: 'profile' };
 
-// The header and main navigation, shared by every menu page.
-export function chrome(d, screen, alerts) {
+// The header and main navigation, shared by every menu page. `was` is the tab
+// the light slides from.
+export function chrome(d, screen, alerts, was = screen) {
+  const at = s => NAV.findIndex(n => n[0] === TAB_OF[s]);
   const l = levelOf(d.xp);
   const tab = TAB_OF[screen];
   const dots = new Set(alerts.map(a => (a.tab === 'play' ? 'modes' : a.tab)));
   return `<button class="plate" data-go="profile" aria-label="Profile: ${esc(d.name || 'Player')}, level ${l.level}">${portrait(d.look, 48)}<span class="plate-text"><b>${esc(d.name || 'Player')}</b><span>Level ${l.level}</span>${meter(l.into, l.need, `${fmt(l.into)} of ${fmt(l.need)} XP`, 'thin')}</span></button>
-    <nav aria-label="Main">${NAV.map(([id, name, ic]) => `<button data-go="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${dots.has(id) ? '<i class="dot"></i><span class="sr">, something to collect</span>' : ''}</button>`).join('')}</nav>
+    <nav aria-label="Main">${tab ? `<i class="mark-at" style="--at:${at(screen)};--was:${TAB_OF[was] ? at(was) : at(screen)}"></i>` : ''}${NAV.map(([id, name, ic]) => `<button data-go="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${name}</span>${dots.has(id) ? '<i class="dot"></i><span class="sr">, something to collect</span>' : ''}</button>`).join('')}</nav>
     <div class="head-side">${gems(d.shards)}<button class="icon" data-act="alerts" aria-label="Notifications: ${alerts.length}">${icon('bell')}${alerts.length ? `<i class="dot num">${alerts.length}</i>` : ''}</button><button class="icon" data-go="settings" aria-label="Settings">${icon('gear')}</button></div>`;
 }

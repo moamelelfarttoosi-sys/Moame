@@ -42,7 +42,7 @@ export function drawCat(g, x, y, s, dir = 1, t = 0, happy = false) {
     g.beginPath();
     if (happy) { g.strokeStyle = '#ffb347'; g.lineWidth = 0.08; g.arc(ex, -0.32, 0.1, PI, 0); g.stroke(); } else { g.ellipse(ex, -0.36, 0.09, 0.13, 0, 0, TAU); g.fill(); }
   }
-  g.fillStyle = '#e8839a';
+  g.fillStyle = '#b390db';
   g.beginPath();
   g.arc(0.84, -0.2, 0.05, 0, TAU);
   g.fill();
@@ -81,7 +81,7 @@ export function drawGuests(r, sim) {
         g.quadraticCurveTo(-40 + i * 13.4, -14, -8 + i * 2.7, 24);
         g.lineTo(-8 + (i + 1) * 2.7, 24);
         g.quadraticCurveTo(-40 + (i + 1) * 13.4, -14, 0, -36);
-        g.fillStyle = i % 2 ? '#fff1d9' : '#e5482d';
+        g.fillStyle = i % 2 ? '#fff1d9' : '#c9673a';
         g.fill();
       }
       g.fillStyle = '#8a5406';
@@ -96,11 +96,11 @@ export function drawGuests(r, sim) {
       g.beginPath();
       for (let i = 0; i <= 10; i++) g.lineTo(i % 2 ? 9 : -9, -i * out * 7 - 10);
       g.stroke();
-      g.fillStyle = '#3c70d6';
+      g.fillStyle = '#3f6fd0';
       g.beginPath();
       g.ellipse(0, 0, 22, 17, 0, 0, TAU);
       g.fill();
-      g.fillStyle = '#f2a71b';
+      g.fillStyle = '#e6b04a';
       g.beginPath();
       g.moveTo(-6, 12);
       g.lineTo(6, 12);
@@ -108,7 +108,7 @@ export function drawGuests(r, sim) {
       g.fill();
       g.fillStyle = '#fff';
       for (const x of [-8, 8]) { g.beginPath(); g.arc(x, 2, 5, 0, TAU); g.fill(); }
-      g.fillStyle = '#14040a';
+      g.fillStyle = '#05070d';
       for (const x of [-8, 8]) { g.beginPath(); g.arc(x, 3, 2.4, 0, TAU); g.fill(); }
       g.restore();
     }
@@ -118,7 +118,7 @@ export function drawGuests(r, sim) {
 // A treated brick wears its treat, with a rim that runs down like a fuse.
 export function drawTreat(r, b, w, h) {
   const { g, t } = r;
-  const c = { gold: '#ffd23f', clock: '#8fe8ff', wild: '#ff7ad0' }[b.treat];
+  const c = { gold: '#ffd23f', clock: '#8fe8ff', wild: '#b98bee' }[b.treat];
   const left = max(0, b.treatT / b.treatFor);
   const p = 34 + 7 * sin(t * 6);
   g.globalCompositeOperation = 'lighter';
@@ -130,7 +130,7 @@ export function drawTreat(r, b, w, h) {
   g.fillStyle = 'rgba(255,255,255,.55)';
   const s = ((t * 0.8 + b.x * 0.002) % 1.6) * (w + 20) - w / 2 - 10; // a sweep of light
   if (s < w / 2 - 6) g.fillRect(b.x + max(s, -w / 2 + 3), b.y - h / 2 + 2, 7, h - 7);
-  g.fillStyle = g.strokeStyle = '#3a1216';
+  g.fillStyle = g.strokeStyle = '#10151f';
   g.lineWidth = 2.5;
   if (b.treat === 'clock') {
     g.beginPath();
@@ -141,7 +141,7 @@ export function drawTreat(r, b, w, h) {
     g.lineTo(b.x + 4, b.y - 1);
     g.stroke();
   } else {
-    g.font = '400 18px "Bowlby One", sans-serif';
+    g.font = '400 23px "Big Shoulders", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(b.treat === 'wild' ? '?' : '★', b.x, b.y);
@@ -230,12 +230,12 @@ export function drawBanner(r) {
   }
   if (b.tier === 3) { // a ribbon across the field
     const w = W * inn;
-    g.fillStyle = 'rgba(20,4,10,.66)';
+    g.fillStyle = 'rgba(7,10,17,.66)';
     g.fillRect(-w / 2, -b.size * 0.72, w, b.size * 1.44);
     g.fillStyle = b.color;
     for (const s of [-1, 1]) g.fillRect(-w / 2, s * b.size * 0.72 - 2.5, w, 5);
   }
-  g.font = `400 ${b.size}px "Bowlby One", sans-serif`;
+  g.font = `400 ${b.size * 1.28}px "Big Shoulders", sans-serif`;
   g.textBaseline = 'middle';
   g.textAlign = 'left';
   const total = g.measureText(b.text).width;
@@ -255,7 +255,7 @@ export function drawBanner(r) {
     const wave = b.tier >= 2 && !r.calm ? sin(r.t * 7 - i * 0.6) * b.size * 0.035 : 0;
     const lift = (1 - f) ** 2 * -b.size * 1.1 + wave;
     if (f > 0) {
-      g.fillStyle = 'rgba(28,6,12,.85)';
+      g.fillStyle = 'rgba(7,10,17,.85)';
       g.fillText(ch, x, lift + b.size * 0.07);
       g.fillStyle = fill;
       g.fillText(ch, x, lift);
@@ -265,11 +265,11 @@ export function drawBanner(r) {
   g.restore();
   if (b.about) {
     g.globalAlpha = min(inn, 1 - out);
-    g.font = '700 23px Outfit, sans-serif';
+    g.font = '700 23px "Instrument Sans", sans-serif';
     g.textAlign = 'center';
     const w = min(W - 40, g.measureText(b.about).width + 34);
     roundRect(g, W / 2 - w / 2, y + b.size * 0.66, w, 36, 10);
-    g.fillStyle = 'rgba(28,6,12,.8)';
+    g.fillStyle = 'rgba(7,10,17,.8)';
     g.fill();
     g.fillStyle = '#fff1d9';
     g.fillText(b.about, W / 2, y + b.size * 0.66 + 26, W - 60);
@@ -301,7 +301,7 @@ export function drawHurtBoss(r, sim) {
   q.globalCompositeOperation = 'source-atop';
   const n = Math.floor(worn * 8);
   const R = b.r || b.w / 2;
-  for (const [w, color] of worn > 0.6 ? [[7, 'rgba(255,110,30,.75)'], [2.6, '#fff0b8']] : [[4.5, 'rgba(20,4,8,.75)']]) {
+  for (const [w, color] of worn > 0.6 ? [[7, 'rgba(255,110,30,.75)'], [2.6, '#fff0b8']] : [[4.5, 'rgba(7,10,17,.75)']]) {
     q.strokeStyle = color;
     q.lineWidth = w;
     q.lineJoin = 'round';
@@ -342,6 +342,6 @@ export function updateBoom(r, dt) {
   const y = b.y + (Math.random() - 0.5) * 120;
   r.fx.ring(x, y, 70, '#ffd36b', 0.35, 10);
   r.fx.sparks(x, y, '#ff9a3a', 12, 420);
-  r.fx.shatter(x, y, 40, 30, [mix(r.uni.accent, '#14040a', 0.4), '#c4683f', '#f3dcb8'], 1.4, 5);
+  r.fx.shatter(x, y, 40, 30, [mix(r.uni.accent, '#05070d', 0.4), '#c4683f', '#f3dcb8'], 1.4, 5);
   r.kick(7);
 }

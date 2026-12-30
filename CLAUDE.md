@@ -16,7 +16,7 @@ css/                style.css imports tokens, base, components, screens, play, u
 docs/DESIGN.md      how play works, navigation, visual system, reward systems, what is not included
 docs/ROADMAP.md     checklist against the product vision: what is built, partly built, missing or blocked
 android/            the Android app around the build: manifest, icon, two Java classes
-fonts/              Bowlby One and Outfit (OFL), served locally
+fonts/              Big Shoulders Display and Instrument Sans (OFL), served locally
 js/main.js          App: loop, navigation, dialogs, claims, layout, current run
 js/core/            constants, collision primitives, seeded RNG, save data
 js/data/            content: levels, secret rooms, pars, modes, run abilities, mysteries, bricks, power-ups, daily tasks, weekly contests, events, items, achievements, universes, boss lines
@@ -27,9 +27,9 @@ js/game/surprises.js  unexpected events, one pool per mode, and hidden combinati
 js/game/session.js  mode spec -> Sim config; finished Sim -> result
 js/game/bot.js      automatic player: weekly rivals and tests
 js/meta/            dates, levels, progress rules and claims, results advice, duel codes, weekly rivals
-js/render/          renderer, spectacle (big words, guests, boss damage), sprites, materials, particles, bosses, universes (living backdrops), scene (town backdrop, field frame), title wall
+js/render/          renderer, spectacle (big words, guests, boss damage), sprites, materials, particles, bosses, universes (living backdrops), scene (town backdrop, field frame), monument (the WebGL2 tower behind the menus)
 js/audio/audio.js   synthesised effects and the music sequencer
-js/ui/              kit (components), art, hub and screens (pages, dialogs), HUD, input, preview, share picture
+js/ui/              kit (components), wordmark, art, hub and screens (pages, dialogs), HUD, input, preview, share picture
 tests/              node tests, helpers, browser tests
 tools/              dev server, single-file build, Android build, par measurement
 ```
@@ -57,7 +57,8 @@ There is no linter, formatter or type-checker.
 - **A restart is a new `Sim`.** Never reset one in place.
 - **Reward rules live in `js/meta/progress.js`.** Screens are functions that return HTML and never change data. Buttons describe what they do in `data-go`, `data-play`, `data-claim`, `data-act`, `data-flip` or `data-set`, and `js/main.js` acts on it.
 - Days are local `YYYY-MM-DD` strings; use `js/meta/dates.js` for arithmetic.
-- Colours, sizes and durations come from `css/tokens.css`.
+- Colours, sizes and durations come from `css/tokens.css`. Champagne means something to take or play. Red is not used in the interface; a browser test checks it.
+- The Monument has one brick for each campaign star. If the number of stages changes, change its tiers and courses too.
 - Never show invented players or rankings: bots are labelled as bots.
 - A mode's look and sound come from its universe in `js/data/universes.js`. A new mode needs an entry there and a line in `HOME`.
 - A surprise may only help the player. It needs a test of its trigger and its outcome.

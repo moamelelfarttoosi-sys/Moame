@@ -20,7 +20,7 @@ function eyes(g, b, x, y, r, iris, angry = 0.35) {
   for (const s of [-1, 1]) {
     g.beginPath();
     g.arc(s * x, y, r, 0, TAU);
-    g.fillStyle = '#1c060c';
+    g.fillStyle = '#080b13';
     g.fill();
     g.beginPath();
     g.arc(s * x + b.look * r * 0.35, y + r * 0.2, r * 0.58, 0, TAU);
@@ -29,7 +29,7 @@ function eyes(g, b, x, y, r, iris, angry = 0.35) {
     g.save();
     g.translate(s * x, y - r * 0.95);
     g.rotate(-s * angry); // inner ends down: a scowl
-    g.fillStyle = '#1c060c';
+    g.fillStyle = '#080b13';
     g.fillRect(-r * 1.2, -r * 0.35, r * 2.4, r * 0.7);
     g.restore();
   }
@@ -68,10 +68,10 @@ const PAINT = {
       g.lineTo(x2, y2);
     }
     g.stroke();
-    block(g, -60, -66, 120, 26, '#f2a71b', 12); // hard hat
-    block(g, -76, -48, 152, 11, '#f2a71b', 5);
+    block(g, -60, -66, 120, 26, '#e6b04a', 12); // hard hat
+    block(g, -76, -48, 152, 11, '#e6b04a', 5);
     eyes(g, b, 34, -16, 14, '#ffd36b');
-    g.fillStyle = '#3a1216';
+    g.fillStyle = '#10151f';
     roundRect(g, -34, 16, 68, 16, 4);
     g.fill();
     g.fillStyle = '#f3dcb8';
@@ -112,7 +112,7 @@ const PAINT = {
   },
   lodestar(g, b) {
     const pull = b.field > 0;
-    const c = b.field === 0 ? '#c9a2b8' : pull ? '#ff6a4a' : '#4aa3ff';
+    const c = b.field === 0 ? '#c9a2b8' : pull ? '#f19858' : '#4aa3ff';
     for (let i = 0; i < 3; i++) {
       const f = (b.t * 0.7 + i / 3) % 1;
       const r = pull ? 210 - f * 130 : 80 + f * 130;
@@ -123,7 +123,7 @@ const PAINT = {
       g.stroke();
     }
     g.lineWidth = 26; // horns
-    g.strokeStyle = '#a02c50';
+    g.strokeStyle = '#633a92';
     for (const s of [-1, 1]) {
       g.beginPath();
       g.moveTo(s * 30, -20);
@@ -144,7 +144,7 @@ const PAINT = {
     g.fillStyle = 'rgba(255,255,255,.3)';
     g.fill();
     eyes(g, b, 23, -4, 14, c, 0.3);
-    g.strokeStyle = '#1c060c';
+    g.strokeStyle = '#080b13';
     g.lineWidth = 6;
     g.beginPath();
     for (let i = 0; i < 7; i++) g.lineTo(-27 + i * 9, 30 + (i % 2 ? 7 : 0));
@@ -179,11 +179,11 @@ const PAINT = {
     const x = b.look * 20;
     g.beginPath();
     g.arc(x, 8, 28, 0, TAU);
-    g.fillStyle = '#f2a71b';
+    g.fillStyle = '#e6b04a';
     g.fill();
     g.beginPath();
     g.arc(x, 8, 14, 0, TAU);
-    g.fillStyle = '#14040a';
+    g.fillStyle = '#05070d';
     g.fill();
     b.lid = (b.lid ?? 0) + ((b.open ? 0 : 1) - (b.lid ?? 0)) * 0.2;
     g.fillStyle = '#34487f';
@@ -206,7 +206,7 @@ const PAINT = {
     g.beginPath();
     for (const [x, y, x2, y2] of [[-70, -4, -44, -4], [44, -4, 70, -4], [-70, 16, 70, 16], [-56, -4, -56, 16], [56, -4, 56, 16]]) { g.moveTo(x, y); g.lineTo(x2, y2); }
     g.stroke();
-    g.fillStyle = '#1c060c'; // gate
+    g.fillStyle = '#080b13'; // gate
     g.beginPath();
     g.moveTo(-24, 34);
     g.lineTo(-24, 20);
@@ -217,14 +217,14 @@ const PAINT = {
     for (let i = 0; i < 4; i++) g.fillRect(-18 + i * 11, 4, 4, 30);
     eyes(g, b, 28, -16, 11, '#ff9a5a', 0.3);
     for (const s of [-1, 1]) { // flags
-      g.fillStyle = '#e5482d';
+      g.fillStyle = '#c9673a';
       const w = Math.sin(b.t * 4 + s) * 4;
       g.beginPath();
       g.moveTo(s * 80, -108);
       g.lineTo(s * 80 + 28, -100 + w);
       g.lineTo(s * 80, -90);
       g.fill();
-      g.fillStyle = '#3a1216';
+      g.fillStyle = '#10151f';
       g.fillRect(s * 80 - 2, -110, 4, 36);
     }
   },
@@ -293,8 +293,8 @@ const PAINT = {
     eyes(g, b, 19, -3, 13, warn ? '#ffffff' : '#ffb98a', 0.3);
   },
   overlord(g, b) {
-    const c = '#3a1020';
-    g.fillStyle = '#e5482d'; // cape
+    const c = '#1b202c';
+    g.fillStyle = '#c9673a'; // cape
     g.beginPath();
     g.moveTo(-86, -40);
     g.lineTo(-124, 74 + Math.sin(b.t * 2) * 6);
@@ -303,16 +303,16 @@ const PAINT = {
     g.fill();
     block(g, -92, -34, 184, 92, c, 14);
     for (const s of [-1, 1]) {
-      block(g, s * 94 - 24, -46, 48, 44, '#6d1d38', 10); // shoulders
-      g.fillStyle = '#f2a71b';
+      block(g, s * 94 - 24, -46, 48, 44, '#323b52', 10); // shoulders
+      g.fillStyle = '#e6b04a';
       g.beginPath();
       g.moveTo(s * 94 - 9, -46);
       g.lineTo(s * 94, -78);
       g.lineTo(s * 94 + 9, -46);
       g.fill();
     }
-    block(g, -58, -70, 116, 74, '#54162c', 14); // head
-    g.fillStyle = '#f2a71b'; // crown of five
+    block(g, -58, -70, 116, 74, '#262d3f', 14); // head
+    g.fillStyle = '#e6b04a'; // crown of five
     g.beginPath();
     g.moveTo(-58, -66);
     for (let i = 0; i < 5; i++) {
@@ -330,7 +330,7 @@ const PAINT = {
     eyes(g, b, 27, -34, 15, b.open ? '#ffdf6b' : '#8a6a5a', 0.45);
     g.beginPath(); // the core in its chest
     g.arc(0, 32, 18, 0, TAU);
-    g.fillStyle = '#1c060c';
+    g.fillStyle = '#080b13';
     g.fill();
     g.beginPath();
     g.arc(0, 32, 11 + Math.sin(b.t * 5) * 2, 0, TAU);
@@ -339,11 +339,11 @@ const PAINT = {
   },
   potter(g, b) {
     const spin = b.t * 1.4;
-    g.fillStyle = '#5a1a16'; // the wheel it sits on
+    g.fillStyle = '#283043'; // the wheel it sits on
     g.beginPath();
     g.ellipse(0, 66, 88, 20, 0, 0, TAU);
     g.fill();
-    g.fillStyle = '#8a3427';
+    g.fillStyle = '#83512e';
     g.beginPath();
     g.ellipse(0, 60, 88, 20, 0, 0, TAU);
     g.fill();
@@ -364,11 +364,11 @@ const PAINT = {
     g.fill();
     g.save();
     g.clip();
-    g.fillStyle = 'rgba(40,8,10,.3)';
+    g.fillStyle = 'rgba(7,10,17,.3)';
     g.fillRect(28, -80, 80, 160);
     for (let i = -1; i < 7; i++) { // the band turns with the wheel
       const x = -90 + i * 32 + ((spin * 18) % 32);
-      g.fillStyle = '#1c0a10';
+      g.fillStyle = '#0e1116';
       g.beginPath();
       g.moveTo(x, 44);
       g.lineTo(x + 16, 24);
@@ -376,7 +376,7 @@ const PAINT = {
       g.fill();
     }
     g.restore();
-    block(g, -44, -90, 88, 20, '#8a3427', 8);
+    block(g, -44, -90, 88, 20, '#83512e', 8);
     g.strokeStyle = '#ffd36b'; // mended with gold
     g.lineWidth = 4;
     g.beginPath();
@@ -387,10 +387,10 @@ const PAINT = {
     eyes(g, b, 27, -18, 14, '#ffe08a', 0.2);
   },
   kiln(g, b) {
-    const c = '#7a1c18';
+    const c = '#323e59';
     for (const s of [-1, 1]) { // chimneys
-      block(g, s * 74 - 18, -104, 36, 60, '#5a1414', 4);
-      block(g, s * 74 - 23, -110, 46, 14, '#8f2a20', 4);
+      block(g, s * 74 - 18, -104, 36, 60, '#262f42', 4);
+      block(g, s * 74 - 23, -110, 46, 14, '#875028', 4);
     }
     g.beginPath();
     g.moveTo(-105, 60);
@@ -402,7 +402,7 @@ const PAINT = {
     g.closePath();
     g.fillStyle = c;
     g.fill();
-    g.fillStyle = 'rgba(20,4,8,.3)';
+    g.fillStyle = 'rgba(7,10,17,.3)';
     g.fillRect(40, -40, 65, 100);
     g.strokeStyle = 'rgba(255,170,110,.18)';
     g.lineWidth = 2.5;
@@ -429,12 +429,12 @@ const PAINT = {
       g.fillStyle = '#ffe08a';
       g.fill();
     }
-    g.fillStyle = '#2e060a';
+    g.fillStyle = '#111621';
     for (let i = 0; i < 5; i++) g.fillRect(-44 + i * 20, 14, 6, 42);
     eyes(g, b, 46, -26, 16, '#ffdf6b', 0.45);
-    block(g, -34, -78, 20, 18, '#f2a71b', 3); // crown
-    block(g, -10, -86, 20, 26, '#f2a71b', 3);
-    block(g, 14, -78, 20, 18, '#f2a71b', 3);
+    block(g, -34, -78, 20, 18, '#e6b04a', 3); // crown
+    block(g, -10, -86, 20, 26, '#e6b04a', 3);
+    block(g, 14, -78, 20, 18, '#e6b04a', 3);
   },
 };
 

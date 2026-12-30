@@ -87,7 +87,7 @@ export class Particles {
     if (style === 'petals') each(7, i => ({ kind: 'petal', vx: rnd(-130, 130), vy: rnd(-150, -10), drag: 1.8, g: 190, a: rnd(0, 6), va: rnd(-4, 4), s: rnd(6, 10), life: rnd(0.8, 1.4), color: ['#ffd0e4', '#ff9fb0', '#fff1d9'][i % 3] }));
     if (style === 'sparks') this.sparks(x, y, '#ffd36b', 12, 460);
     if (style === 'coins') each(5, () => ({ kind: 'coin', vx: rnd(-160, 160), vy: rnd(-340, -120), g: 900, a: rnd(0, 6), va: rnd(8, 14), s: rnd(5, 7), life: rnd(0.6, 0.9), color: '#f2c14e' }));
-    if (style === 'confetti') each(9, i => ({ kind: 'paper', vx: rnd(-220, 220), vy: rnd(-300, -60), drag: 2.2, g: 360, a: rnd(0, 6), va: rnd(-12, 12), s: rnd(4, 7), life: rnd(0.8, 1.3), color: ['#e5482d', '#f2a71b', '#25b7a6', '#3c70d6', '#cc5288', '#fff1d9'][i % 6] }));
+    if (style === 'confetti') each(9, i => ({ kind: 'paper', vx: rnd(-220, 220), vy: rnd(-300, -60), drag: 2.2, g: 360, a: rnd(0, 6), va: rnd(-12, 12), s: rnd(4, 7), life: rnd(0.8, 1.3), color: ['#c9673a', '#e6b04a', '#2fa394', '#3f6fd0', '#9668cc', '#fff1d9'][i % 6] }));
     // The materials of the universes.
     const two = [colors[0], colors[1] ?? colors[0]];
     if (style === 'rubble') { each(3, i => ({ kind: 'shard', vx: rnd(-150, 150), vy: rnd(-160, 0), g: 1300, a: rnd(0, 6), va: rnd(-5, 5), s: rnd(8, 13), n: 5, life: rnd(0.6, 1), color: colors[i % colors.length] })); each(3, () => ({ kind: 'smoke', vx: rnd(-50, 50), vy: rnd(-40, 0), s: rnd(14, 22), life: 0.6, color: '#d8c0b0' })); }
@@ -100,7 +100,7 @@ export class Particles {
     if (style === 'stars') each(7, i => ({ kind: 'star', vx: rnd(-150, 150), vy: rnd(-190, 20), drag: 2.2, a: rnd(0, 6), va: rnd(-4, 4), s: rnd(5, 10), life: rnd(0.6, 1.1), color: i % 2 ? '#ffe2a0' : two[0] }));
     if (style === 'arc') {
       this.sparks(x, y, '#3df0d8', 5, 300);
-      for (let i = this.count(2); i--;) this.bolt(x, y, x + rnd(-80, 80), y + rnd(-60, 60), i ? '#ff3f8e' : '#3df0d8');
+      for (let i = this.count(2); i--;) this.bolt(x, y, x + rnd(-80, 80), y + rnd(-60, 60), i ? '#9a57e7' : '#3df0d8');
     }
   }
 
@@ -249,10 +249,10 @@ export class Particles {
       } else if (p.kind === 'text') {
         const pop = f < 0.15 ? 0.6 + f * 3.4 : 1.1 - Math.min(0.1, (f - 0.15) * 0.6);
         g.globalAlpha = f > 0.65 ? (1 - f) / 0.35 : 1;
-        g.font = `800 ${p.s * pop}px Outfit, sans-serif`;
+        g.font = `800 ${p.s * pop}px "Instrument Sans", sans-serif`;
         g.textAlign = 'center';
         g.lineWidth = p.s * 0.22;
-        g.strokeStyle = 'rgba(28,6,12,.75)';
+        g.strokeStyle = 'rgba(7,10,17,.75)';
         g.strokeText(p.text, p.x, p.y);
         g.fillStyle = p.color;
         g.fillText(p.text, p.x, p.y);

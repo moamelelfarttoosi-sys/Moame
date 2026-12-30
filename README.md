@@ -1,6 +1,6 @@
 # BrickMania
 
-A brick-breaking arcade game set in a town of ceramic kilns. Every brick is a glazed tile, every hit rings like struck pottery, and the ball is an ember you can stoke.
+A brick-breaking arcade game. Its front page is a floating tower of 120 bricks, and every star you earn turns one to gold. Every brick is a glazed tile, every hit rings like struck pottery, and the ball is an ember you can stoke.
 
 **The twist is heat.** Breaking bricks fills a gauge. When it is full you choose the moment to spend it on **Mania**: six seconds in which the ball burns through everything, steel included, for double points.
 

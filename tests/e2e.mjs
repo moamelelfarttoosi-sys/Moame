@@ -18,7 +18,8 @@ async function open(w, h, opts = {}, save) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...opts });
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
-  p.on('console', m => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  // The driver's own note that a screenshot reads pixels back is not the page's doing.
+  p.on('console', m => ['error', 'warning'].includes(m.type()) && !m.text().includes('GL Driver Message') && problems.push(m.text()));
   p.on('pageerror', e => problems.push(e.stack));
   await p.goto(URL_);
   if (save) {
@@ -46,17 +47,78 @@ async function pool(n, items, work) {
 }
 
 const tests = {
-  async 'every menu button does something'() {
+  async 'the tower gilds a brick for every star and answers to the player'() {
+    const p = await open(390, 844, { hasTouch: true });
+    assert.equal(await A(p, () => brickmania.title.earned), 0);
+    await A(p, () => { Object.assign(brickmania.save.data.stars, { 0: 3, 1: 1, 8: 2 }); brickmania.go('home'); });
+    const gilt = await A(p, () => brickmania.title.bricks.filter(b => b.want).map(b => [b.tier, b.stage, b.star].join()));
+    assert.deepEqual(gilt.sort(), ['0,0,0', '0,0,1', '0,0,2', '0,1,0', '1,0,0', '1,0,1']);
+    assert.match(await p.locator('.gilded').textContent(), /6 of 120/);
+    assert.equal(await A(p, () => brickmania.title.bricks.length), 120);
+    await p.waitForTimeout(2600); // the entrance
+    // Tap where a brick is drawn: the ball goes to that spot and knocks it out.
+    const at = await A(p, () => { const t = brickmania.title; const { vp } = t.camera(); return t.bricks.map(b => t.project(vp, t.spot(b))).filter(q => q[1] > 260 && q[1] < 500).sort((a, b) => a[2] - b[2])[0]; });
+    await p.touchscreen.tap(at[0], at[1]);
+    assert.equal(await A(p, () => brickmania.title.rally), 1);
+    await p.waitForFunction(() => brickmania.title.bricks.some(b => b.out > 0.1));
+    // Nothing in the distance may ever stand between the camera and the tower.
+    assert.ok(await A(p, () => ['home', 'modes', 'events', 'ranks', 'profile'].every(n => { const t = brickmania.title; t.go(n); const { dist } = t.goal(); t.go('home'); return t.far.every(m => Math.hypot(m.x, m.z) - m.w > dist + 5); })));
+    // A tap beside the tower ends the rally. A drag turns it and strikes nothing.
+    await p.touchscreen.tap(12, at[1]);
+    assert.equal(await A(p, () => brickmania.title.rally), 0);
+    const from = await A(p, () => brickmania.title.drag);
+    await p.mouse.move(100, 400);
+    await p.mouse.down();
+    await p.mouse.move(220, 400, { steps: 4 });
+    await p.mouse.up();
+    assert.ok(Math.abs(await A(p, () => brickmania.title.drag) - from) > 0.5);
+    assert.equal(await A(p, () => brickmania.title.rally), 0);
+  },
+
+  async 'the menus stand without WebGL'() {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await ctx.newPage();
+    p.on('pageerror', e => problems.push(e.stack));
+    await p.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; });
+    await p.goto(URL_);
+    await p.waitForFunction(() => window.brickmania?.title?.age > 2.4);
+    const seen = await A(p, () => { const c = document.getElementById('monument'); const d = c.getContext('2d').getImageData(0, c.height * 0.45, c.width, 1).data; return new Set(Array.from({ length: c.width }, (_, i) => d.slice(i * 4, i * 4 + 3).join())).size; });
+    assert.ok(seen > 5, `only ${seen} colours across the tower`);
+    await click(p, '.play');
+    assert.equal((await state(p)).state, 'play');
+  },
+
+  async 'no page uses red as an interface colour'() {
     const p = await open(1100, 800, {}, RICH);
+    for (const s of SCREENS) {
+      const red = await A(p, s => {
+        brickmania.go(s);
+        const bad = [];
+        for (const e of document.querySelectorAll('#screen *, #head *')) {
+          const c = getComputedStyle(e);
+          for (const [m, r, g, b, a = 1] of [c.color, c.backgroundColor, c.backgroundImage, c.boxShadow].join().matchAll(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/g)) if (+a > 0.2 && r > 110 && g < r * 0.5 && b < r * 0.55) bad.push(`${e.tagName}.${e.className} ${m}`);
+        }
+        return bad;
+      }, s);
+      assert.deepEqual(red, [], s);
+    }
+  },
+
+  async 'every menu button does something'() {
+    const p = await open(1100, 800, { reducedMotion: 'reduce' }, RICH); // or every press waits for a page to settle
+    await A(p, () => { brickmania.title.draw = () => {}; }); // drawn in software here, which only slows this long walk
     let pressed = 0;
-    const look = () => A(p, () => ['screen', 'head', 'dialog', 'toasts'].map(id => document.getElementById(id).innerHTML).join() + brickmania.screen + brickmania.state + !!document.fullscreenElement + document.getElementById('dialog').open);
+    const look = () => A(p, () => ['screen', 'head', 'dialog', 'toasts'].map(id => document.getElementById(id).innerHTML).join() + brickmania.screen + brickmania.state + !!document.fullscreenElement + document.getElementById('dialog').open + document.getElementById('screen').scrollTop);
     const press = async (within, i, where) => {
       const b = p.locator(`${within} button`).nth(i);
       if (await b.evaluate(e => e.disabled || e.matches('[aria-selected=true], [aria-pressed=true], [aria-current]'))) return;
       const label = `${where}: ${await b.evaluate(e => e.ariaLabel || e.textContent)}`;
+      const scrolls = await b.getAttribute('data-scroll');
       const before = await look();
       await b.click();
-      await p.waitForTimeout(label.includes('Toggle') ? 250 : 15);
+      await p.waitForTimeout(scrolls ? 900 : label.includes('Toggle') ? 250 : 15);
+      // Copying and full screen answer when the browser does.
+      for (let i = 0; i < 20 && await look() === before; i++) await p.waitForTimeout(25);
       assert.notEqual(await look(), before, `no effect: ${label}`);
       pressed++;
     };
@@ -410,7 +472,10 @@ const tests = {
         const bad = await A(p, () => {
           const root = document.getElementById(document.getElementById('dialog').open ? 'dialog' : 'screen');
           const out = root.scrollWidth > root.clientWidth ? ['screen scrolls sideways'] : [];
-          for (const e of [...root.querySelectorAll('button, h2, h3, b, p, small, li, input'), ...document.querySelectorAll('#head button, #head b')]) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !e.closest('.plate, .sr, #head .icon')) out.push(`${e.tagName} "${e.textContent.slice(0, 30)}"`);
+          // In the wide gallery only one window is open; its words must fit it.
+          const opened = root.querySelector('.portals .portal');
+          if (opened && opened.querySelector('.in').offsetWidth > opened.offsetWidth) out.push('the open window clips its words');
+          for (const e of [...root.querySelectorAll('button, h2, h3, b, p, small, li, input'), ...document.querySelectorAll('#head button, #head b')]) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !e.closest('.plate, .sr, #head .icon') && !(innerWidth >= 960 && e.matches('.portals .portal'))) out.push(`${e.tagName} "${e.textContent.slice(0, 30)}"`);
           return out;
         });
         all.push(...bad.map(b => `${w}x${h} ${s}: ${b}`));
@@ -497,7 +562,7 @@ const tests = {
     await p.waitForSelector('.draft');
     await click(p, '.perk');
     assert.equal(await A(p, () => brickmania.sim.boss?.id), 'fortress');
-    assert.match(await p.locator('#h-label').textContent(), /Stage 3 of 12/);
+    await p.waitForFunction(() => document.getElementById('h-label').textContent.includes('Stage 3 of 12'));
     await A(p, () => { brickmania.sim.lives = 1; brickmania.sim.lose?.('x'); brickmania.sim.state = 'lost'; });
     await p.waitForFunction(() => brickmania.state === 'result');
     assert.match(await p.locator('#screen h2').textContent(), /Stage 3 of 12/);

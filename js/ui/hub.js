@@ -15,8 +15,8 @@ import { eventOn, eventOrder } from '../meta/progress.js';
 import { levelOf } from '../meta/level.js';
 import { timing } from '../meta/coach.js';
 import { weekIndex, weekStart, daysBetween, shortDate, left } from '../meta/dates.js';
-import { fmt, esc, plural, clockTime, icon, star, stars, gems, xpTag, pay, art, diorama, artFill, portrait, spec, claim, meter, tag, empty, top, tabs, task, rarity, sourceOf } from './kit.js';
-import { universeOf } from '../data/universes.js';
+import { fmt, esc, plural, clockTime, icon, star, stars, gems, xpTag, pay, art, portal, artFill, portrait, spec, claim, meter, tag, empty, top, tabs, task, rarity, sourceOf } from './kit.js';
+import { wordmark } from './wordmark.js';
 
 const untilMidnight = () => {
   const now = new Date();
@@ -40,7 +40,17 @@ export function heroFor(d, save, today) {
   return finished ? { spec: { mode: 'endless' }, verb: 'Play', name: 'Endless', note: d.stats.bestDepth ? `Best: row ${d.stats.bestDepth}` : 'How long can you hold?' } : stage;
 }
 
-const MODE_STRIP = [['Chaos Run', 'chaos', 'chaos', 'c0'], ['Endless', null, 'endless', 'c2', { mode: 'endless' }], ['Time attack', null, 'time', 'c1', { mode: 'time' }], ['Challenge', 'missions', 'challenge', 'c3'], ['Boss', 'bosses', 'boss', 'c4'], ['Experimental', 'lab', 'lab', 'c5']];
+// Every mode, with the one thing worth knowing about it right now.
+const modeRail = (d, today, run) => [
+  ['classic', 'Classic', 'data-go="stages"', `${Math.min(LEVELS.length, d.unlocked)} of ${LEVELS.length} stages`],
+  ['chaos', 'Chaos Run', 'data-go="chaos"', run ? 'Run waiting' : '12 random walls'],
+  ['daily', 'Daily', 'data-go="daily"', d.solved[today] ? 'Mystery solved' : 'New today'],
+  ['endless', 'Endless', spec({ mode: 'endless' }), d.stats.bestDepth ? `Best: row ${d.stats.bestDepth}` : 'Hold the line'],
+  ['time', 'Time attack', spec({ mode: 'time' }), d.best.time ? `Best ${fmt(d.best.time)}` : 'Two minutes'],
+  ['challenge', 'Challenge', 'data-go="missions"', `${MISSIONS.filter(m => d.done[`m-${m.id}`]).length} of 12 missions`],
+  ['boss', 'Boss', 'data-go="bosses"', `${BOSS_ORDER.filter(b => d.bosses[b]).length} of 5 beaten`],
+  ['lab', 'Experimental', 'data-go="lab"', `${EXPERIMENTS.filter(m => d.done[`x-${m.id}`]).length} of 6 walls`],
+].map(([id, name, attr, note], k) => portal(id, attr, `<b>${name}</b><small>${note}</small>`, { k })).join('');
 
 const shelf = (save, today) => {
   const { open, at } = save.calendar(today);
@@ -97,18 +107,26 @@ export const HUB = {
     const wall = d.done[`d-${today}`];
     const recent = ACHIEVEMENTS.filter(a => d.got[a.id]).slice(-1)[0];
     const facts = [['Bricks broken', fmt(d.stats.bricks)], ['Personal best', fmt(d.stats.bestScore)], ['Longest combo', fmt(d.stats.maxCombo)], ['Achievements', `${Object.keys(d.got).length} of ${ACHIEVEMENTS.length}`]];
+    const gilt = Object.values(d.stars).reduce((a, b) => a + b, 0);
+    const { event, left: n } = eventOn(today);
+    const pot = save.calendar(today);
+    const owed = q.list.some(x => x.done && !x.claimed);
+    const dial = (what, name, note, due) => `<button ${what} class="${due ? 'due' : ''}"><b>${name}</b><span>${note}</span></button>`;
     return `<div class="page home">
-      <section class="hero"><h1 class="sr">BrickMania</h1><canvas id="title" aria-hidden="true"></canvas>
-        <button class="btn go play" ${spec(h.spec)}><b>${h.verb}</b><span><strong>${h.name}</strong><small>${h.note}</small></span></button></section>
+      <section class="hero"><h1 class="wordmark">${wordmark()}</h1>
+        <button class="gilded" data-go="stages"><i></i><span><b>${gilt}</b> of 120 bricks gilded</span></button>
+        <div class="launch"><button class="go play" ${spec(h.spec)}><i class="socket"></i><b>${h.verb}</b><span class="where"><strong>${h.name}</strong><small>${h.note}</small></span></button>
+          <div class="dials">${dial('data-go="daily"', 'Daily wall', wall ? 'Cleared' : 'New today', !wall)}${dial('data-go="events"', event.name, left(n), false)}${pot.open ? dial('data-go="home" data-scroll=".shelf"', `Day ${pot.at + 1} pot`, 'Ready to take', true) : dial('data-go="home" data-scroll=".today"', 'Tasks', owed ? 'Reward ready' : `${q.list.filter(x => x.done).length} of 4 done`, owed)}</div></div></section>
+      <div class="below">
+      <section class="modes-rail" aria-label="Game modes"><div class="head-line"><h3>Eight ways to play</h3><button class="link" data-go="modes">See all</button></div><div class="rail">${modeRail(d, today, save.run)}</div></section>
       <section class="today panel" aria-label="Today"><header><h3>Today</h3><p>${icon('clock')}New tasks in ${untilMidnight()}</p></header>
         <ul>${q.list.map(x => task(x, `quest:${x.id}`, pay(QUEST_PAY), `<span class="sr">${QUEST_LABEL[x.cat]} task</span>`)).join('')}</ul>
         <div class="bonus">${q.claimed ? `<span class="done">${icon('tick')}All done for today</span>` : `<span>All four: ${pay(ALL_DONE_PAY)}</span>${q.all ? claim('quest:all', 'all four tasks') : `<b>${q.list.filter(x => x.done).length} of 4</b>`}`}</div>
         <button class="btn teal wide" data-go="daily">${wall ? `Wall cleared${d.streak.n > 1 ? `, streak ${d.streak.n}` : ''}. ${d.solved[today] ? 'Mystery solved' : 'Try the mystery'}` : 'Daily wall and mystery'}</button></section>
       ${shelf(save, today)}
       ${eventBanner(save, today)}
-      <section class="strip" aria-label="Game modes">${MODE_STRIP.map(([name, go, id, c, s]) => `<button class="mini ${c}" ${s ? spec(s) : `data-go="${go}"`}>${diorama(universeOf(id), id, 150, 72)}<b>${name}</b></button>`).join('')}</section>
       <section class="glance panel" aria-label="Your progress">${facts.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}<p>${recent ? `Latest achievement: <b>${recent.name}</b>` : 'Clear a stage to earn your first achievement.'}</p></section>
-    </div>`;
+      </div></div>`;
   },
 
   events(d, { save, today }) {

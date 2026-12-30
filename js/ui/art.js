@@ -38,7 +38,7 @@ export function drawPortrait(g, avatar, frame, x, y, size) {
   g.fill();
   g.beginPath();
   g.arc(0, -R * 0.02, R * 0.88, 0, TAU);
-  g.fillStyle = frame.style === 'beads' || frame.style === 'dash' ? mix(b, '#14040a', 0.35) : a;
+  g.fillStyle = frame.style === 'beads' || frame.style === 'dash' ? mix(b, '#05070d', 0.35) : a;
   g.fill();
   if (frame.style === 'beads' || frame.style === 'dash') {
     const n = frame.style === 'beads' ? 14 : 22;
@@ -55,7 +55,7 @@ export function drawPortrait(g, avatar, frame, x, y, size) {
   }
   g.beginPath();
   g.arc(0, 0, r, 0, TAU);
-  g.fillStyle = avatar?.bg ?? '#35101d';
+  g.fillStyle = avatar?.bg ?? '#141b29';
   g.fill();
   if (avatar) {
     g.clip();
@@ -110,21 +110,21 @@ const ART = {
         g.setLineDash([]);
       },
       challenge() {
-        [[46, '#fff1d9'], [34, '#e5482d'], [22, '#fff1d9'], [10, '#e5482d']].forEach(([r, c]) => { g.beginPath(); g.arc(150, 58, r, 0, 7); g.fillStyle = c; g.fill(); });
+        [[46, '#fff1d9'], [34, '#c9673a'], [22, '#fff1d9'], [10, '#c9673a']].forEach(([r, c]) => { g.beginPath(); g.arc(150, 58, r, 0, 7); g.fillStyle = c; g.fill(); });
         arc([[24, 104], [70, 30], [148, 58]], 'ember');
       },
       time() {
-        g.fillStyle = '#451022';
+        g.fillStyle = '#111722';
         g.fillRect(113, 2, 24, 14);
-        [[52, '#451022'], [44, '#fff1d9']].forEach(([r, c]) => { g.beginPath(); g.arc(125, 64, r, 0, 7); g.fillStyle = c; g.fill(); });
+        [[52, '#111722'], [44, '#fff1d9']].forEach(([r, c]) => { g.beginPath(); g.arc(125, 64, r, 0, 7); g.fillStyle = c; g.fill(); });
         g.beginPath();
         g.moveTo(125, 64);
         g.arc(125, 64, 38, -Math.PI / 2, 2.2);
-        g.fillStyle = '#e5482d';
+        g.fillStyle = '#c9673a';
         g.fill();
         g.lineWidth = 6;
         g.lineCap = 'round';
-        g.strokeStyle = '#451022';
+        g.strokeStyle = '#111722';
         g.beginPath();
         g.moveTo(125, 34);
         g.lineTo(125, 64);
@@ -133,7 +133,7 @@ const ART = {
       },
       chaos() { // one wall, three ways it could go
         wall(14, 2, 7, 2);
-        [['#d6402a', 'M'], ['#0f7567', 'S'], ['#5a3a96', 'B']].forEach(([c], i) => {
+        [['#c97437', 'M'], ['#0f7567', 'S'], ['#5a3a96', 'B']].forEach(([c], i) => {
           g.save();
           g.translate(60 + i * 65, 84);
           g.rotate((i - 1) * 0.12);
@@ -149,12 +149,12 @@ const ART = {
       },
       daily() {
         wall(30, 8, 6, 4);
-        g.fillStyle = '#451022';
+        g.fillStyle = '#111722';
         g.beginPath();
         g.arc(125, 66, 30, 0, 7);
         g.fill();
         g.fillStyle = '#ffd36b';
-        g.font = '400 40px "Bowlby One", Impact, sans-serif';
+        g.font = '400 51px "Big Shoulders", Impact, sans-serif';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText('?', 125, 68);
@@ -164,7 +164,7 @@ const ART = {
         for (let i = 4; i > 0; i--) { g.beginPath(); g.ellipse(125, 60, i * 26, i * 13, -0.3, 0, 7); g.lineWidth = 3; g.strokeStyle = `rgba(255,241,217,${0.75 - i * 0.14})`; g.stroke(); }
         g.beginPath();
         g.arc(125, 60, 15, 0, 7);
-        g.fillStyle = '#1c050d';
+        g.fillStyle = '#070a11';
         g.fill();
         [[34, 20, -0.5], [196, 14, 0.4], [206, 86, 0.9], [26, 82, 0.3]].forEach(([x, y, a], i) => { g.save(); g.translate(x, y); g.rotate(a); g.drawImage(sheet.brick('clay', [1, 3, 0, 4][i], 1, 1, 53, 25), -17, -8, 34, 16); g.restore(); });
         drawBall(g, sheet, 178, 40, 8, false, ITEM.mint);
@@ -176,7 +176,7 @@ const ART = {
     g.fillStyle = POWERUPS[id].color;
     g.fill();
     g.translate(w / 2, h / 2);
-    drawIcon(g, id, w * 0.3, id === 'stoke' || id === 'blast' ? '#3a1216' : '#fff6e6');
+    drawIcon(g, id, w * 0.3, id === 'stoke' || id === 'blast' ? '#10151f' : '#fff6e6');
   },
   brick(g, id, w, h) {
     g.drawImage(sheet.brick(id, 0, BRICKS[id].hp, BRICKS[id].hp, 53, 25), 0, 0, w, h - 3);
@@ -193,7 +193,7 @@ const ART = {
     ART.boss(g, id, w, h);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-atop';
-    g.fillStyle = '#1c050d';
+    g.fillStyle = '#2a3549';
     g.fillRect(0, 0, 4000, 4000);
   },
   gauntlet(g, _, w, h) {
@@ -225,7 +225,7 @@ const ART = {
       },
       effect() {
         const fx = new Particles();
-        fx.burst(it.style, { x: w / 2, y: h / 2 + 4, w: 46, h: 20 }, ['#e5482d', '#c4683f', '#ff8f6b'], 0.7);
+        fx.burst(it.style, { x: w / 2, y: h / 2 + 4, w: 46, h: 20 }, ['#c9673a', '#c4683f', '#ff8f6b'], 0.7);
         for (let i = 0; i < 8; i++) fx.update(0.016);
         fx.draw(g, false);
       },
@@ -237,14 +237,14 @@ const ART = {
       frame() { drawPortrait(g, null, it, w / 2, h / 2, Math.min(w, h) - 4); },
       title() {
         const y = h / 2;
-        g.fillStyle = '#8a2f42';
+        g.fillStyle = '#33405a';
         g.beginPath();
         for (const [x, yy] of [[4, y - 15], [w - 4, y - 15], [w - 12, y], [w - 4, y + 15], [4, y + 15], [12, y]]) g.lineTo(x, yy);
         g.fill();
         g.fillStyle = '#fff1d9';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.font = '700 14px Outfit, sans-serif';
+        g.font = '700 14px "Instrument Sans", sans-serif';
         const fit = Math.min(1, (w - 30) / g.measureText(it.name).width);
         g.translate(w / 2, y + 1);
         g.scale(fit, fit);
@@ -284,7 +284,7 @@ const ART = {
     g.fill();
     g.save();
     g.clip();
-    g.fillStyle = 'rgba(28,5,13,.28)';
+    g.fillStyle = 'rgba(7,10,17,.28)';
     g.fillRect(x + 6 * s, 0, 30 * s, 60 * s);
     g.fillStyle = 'rgba(255,255,255,.4)';
     g.fillRect(x - 13 * s, 16 * s, 4 * s, 26 * s);
@@ -292,7 +292,7 @@ const ART = {
     g.fillRect(0, (24 + (i % 3) * 5) * s, w, 3 * s);
     g.restore();
     roundRect(g, x - 12 * s, 2 * s, 24 * s, 6 * s, 3 * s);
-    g.fillStyle = mix(c, '#14040a', 0.3);
+    g.fillStyle = mix(c, '#05070d', 0.3);
     g.fill();
   },
   // A strip of one world's scenery with an event's own bricks in front.
@@ -349,7 +349,7 @@ const ART = {
       g.stroke();
       g.setLineDash([]);
     };
-    road(8, 'rgba(28,5,13,.7)', 15, []);
+    road(8, 'rgba(7,10,17,.7)', 15, []);
     road(8, 'rgba(255,241,217,.28)', 3, [2, 11]);
     if (done) road(Math.min(8, done + 1), '#ffd36b', 7, []);
     // A lamp by the road for every stage cleared.
@@ -357,7 +357,7 @@ const ART = {
       const lx = x + (i < 4 ? 1 : -1) * w * 0.115;
       const ly = y + 6;
       if (lx < 10 || lx > w - 10) return;
-      g.fillStyle = '#1c050d';
+      g.fillStyle = '#070a11';
       g.fillRect(lx - 1.5, ly - 30, 3, 30);
       roundRect(g, lx - 6, ly - 42, 12, 14, 3);
       g.fill();

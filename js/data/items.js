@@ -11,7 +11,7 @@ const lv = level => ({ level });
 const ev = event => ({ event });
 
 export const ITEMS = [
-  it('paddle', 'cream', 'Cream slip', 'common', start, { a: '#fff1d9', b: '#e0b98a' }),
+  it('paddle', 'cream', 'Cream slip', 'common', start, { a: '#fbf7ee', b: '#c9ab78' }),
   it('paddle', 'celadon', 'Celadon', 'common', 60, { a: '#bff0dc', b: '#3f9f8c' }),
   it('paddle', 'cobalt', 'Cobalt', 'common', 120, { a: '#9dbdff', b: '#2a50b4' }),
   it('paddle', 'oxblood', 'Oxblood', 'rare', 200, { a: '#ff9b86', b: '#a3182a' }),
@@ -51,11 +51,11 @@ export const ITEMS = [
   it('arena', 'a-orbit', 'Observation deck', 'epic', ev('cosmic'), { f: ['#231c55', '#0b0822'], frame: '#8d7be0' }),
   it('arena', 'a-stadium', 'Centre court', 'epic', ev('cup'), { f: ['#5a1a16', '#240807'], frame: '#fff1d9' }),
 
-  it('avatar', 'v-ember', 'Ember', 'common', start, { bg: '#b8341f', art: 'stoke' }),
+  it('avatar', 'v-ember', 'Ember', 'common', start, { bg: '#8a5a2a', art: 'stoke' }),
   it('avatar', 'v-urn', 'Urn', 'common', start, { bg: '#0f7567', art: 'urn' }),
   it('avatar', 'v-ghost', 'Phantom', 'common', 40, { bg: '#5a3a96', art: 'phase' }),
-  it('avatar', 'v-lode', 'Lodestone', 'common', 40, { bg: '#9a2f62', art: 'magnet' }),
-  it('avatar', 'v-mason', 'The Mason', 'rare', { boss: 'mason' }, { bg: '#5a1430', art: 'boss:mason' }),
+  it('avatar', 'v-lode', 'Lodestone', 'common', 40, { bg: '#4a3f86', art: 'magnet' }),
+  it('avatar', 'v-mason', 'The Mason', 'rare', { boss: 'mason' }, { bg: '#2a3146', art: 'boss:mason' }),
   it('avatar', 'v-rime', 'Rimefang', 'rare', { boss: 'rime' }, { bg: '#0c3f56', art: 'boss:rime' }),
   it('avatar', 'v-star', 'Lodestar', 'rare', { boss: 'lodestar' }, { bg: '#2c0f33', art: 'boss:lodestar' }),
   it('avatar', 'v-watch', 'The Nightwatch', 'epic', { boss: 'watch' }, { bg: '#16264f', art: 'boss:watch' }),
@@ -63,9 +63,9 @@ export const ITEMS = [
   it('avatar', 'v-fort', 'The Fortress', 'rare', { boss: 'fortress' }, { bg: '#3d2a24', art: 'boss:fortress' }),
   it('avatar', 'v-core', 'The Core', 'rare', { boss: 'core' }, { bg: '#0d3a45', art: 'boss:core' }),
   it('avatar', 'v-frac', 'The Fracture', 'epic', { boss: 'fracture' }, { bg: '#241a4d', art: 'boss:fracture' }),
-  it('avatar', 'v-over', 'The Overlord', 'legend', { boss: 'overlord' }, { bg: '#2e060a', art: 'boss:overlord' }),
+  it('avatar', 'v-over', 'The Overlord', 'legend', { boss: 'overlord' }, { bg: '#1a1420', art: 'boss:overlord' }),
   it('avatar', 'v-cat', 'The kiln cat', 'epic', { secret: 'cat' }, { bg: '#7a3a12', art: 'cat:0' }),
-  it('avatar', 'v-potter', 'The First Potter', 'legend', { boss: 'potter' }, { bg: '#1c050d', art: 'boss:potter' }),
+  it('avatar', 'v-potter', 'The First Potter', 'legend', { boss: 'potter' }, { bg: '#0a0f1a', art: 'boss:potter' }),
 
   it('frame', 'f-plain', 'Bisque', 'common', start, { c: ['#c98b6a', '#8a4a32'] }),
   it('frame', 'f-teal', 'Glazed rim', 'common', 80, { c: ['#5fe0cf', '#12806f'] }),
@@ -97,7 +97,7 @@ export const DEFAULT_LOOK = { paddle: 'cream', trail: 'ember', effect: 'e-shards
 
 // Hidden things. `hint` is all the game says until one is found.
 export const SECRETS = [
-  { id: 'kiln', name: 'The old kiln', hint: 'The name on the front door is a game too. Keep it going.', about: 'You kept the title ball in the air ten times. A hidden stage is open in Stages.', item: 'n-keeper' },
+  { id: 'kiln', name: 'The old kiln', hint: 'The tower on the front page is a game too. Keep striking it.', about: 'You struck the tower ten times in a row. A hidden stage is open in Stages.', item: 'n-keeper' },
   { id: 'potter', name: 'The First Potter', hint: 'Some bricks cannot be seen. Find eight.', about: 'You found eight secret bricks. Someone is waiting under Boss.' },
   { id: 'rooms', name: 'Behind the bricks', hint: 'Some secret bricks hide a door. There are five.', about: 'You cleared all five secret rooms.', item: 'n-door' },
   { id: 'cat', name: 'The kiln cat', hint: 'Someone crosses the field now and then. Say hello.', about: 'You met the kiln cat. It has decided to follow you.', item: 'v-cat' },

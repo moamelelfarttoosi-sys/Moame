@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     useWholeScreen();
     web = new WebView(this);
-    web.setBackgroundColor(0xff2a0914);
+    web.setBackgroundColor(0xff070a11);
     web.setOverScrollMode(View.OVER_SCROLL_NEVER);
     web.setHapticFeedbackEnabled(false);
     WebSettings s = web.getSettings();

@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>BrickMania</title>
-<meta name="claude:search" content="BrickMania is a brick-breaking arcade game in the tradition of Breakout and Arkanoid, set in a painted town of ceramic kilns. Bounce a ball off a paddle to shatter glazed bricks, build heat and spend it on Mania. It has 40 stages with bosses, endless, mission, time attack, boss and physics experiment modes, daily tasks, weekly competitions against bots, seasonal events, levels and a cosmetic collection. Works with mouse, touch or keyboard.">
+<meta name="claude:search" content="BrickMania is a brick-breaking arcade game in the tradition of Breakout and Arkanoid, built around a tower of 120 bricks that turns to gold as you earn stars. Bounce a ball off a paddle to shatter glazed bricks, build heat and spend it on Mania. It has 40 stages with bosses, endless, mission, time attack, boss and physics experiment modes, daily tasks, weekly competitions against bots, seasonal events, levels and a cosmetic collection. Works with mouse, touch or keyboard.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2a0914">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23451022'/%3E%3Crect x='4' y='6' width='11' height='7' rx='2' fill='%23e5482d'/%3E%3Crect x='17' y='6' width='11' height='7' rx='2' fill='%2325b7a6'/%3E%3Ccircle cx='16' cy='19' r='3.5' fill='%23ffcf7a'/%3E%3Crect x='7' y='25' width='18' height='4' rx='2' fill='%23fff1d9'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#070a11">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23070a11'/%3E%3Crect x='5' y='11' width='10.5' height='6' rx='1' fill='%23f0d8a6'/%3E%3Crect x='16.5' y='11' width='10.5' height='6' rx='1' fill='%23c9a466'/%3E%3Crect x='5' y='18' width='5' height='6' rx='1' fill='%23a27d43'/%3E%3Crect x='11' y='18' width='10' height='6' rx='1' fill='%23e8cd96'/%3E%3Crect x='22' y='18' width='5' height='6' rx='1' fill='%23a27d43'/%3E%3Ccircle cx='16' cy='6.5' r='2.5' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
+<canvas id="monument" aria-hidden="true"></canvas>
 <canvas id="frame" aria-hidden="true"></canvas>
 
 <main id="stage" hidden>
@@ -35,7 +36,7 @@
 <dialog id="dialog"></dialog>
 <div id="wipe" aria-hidden="true"><i></i><i></i><b></b></div>
 <div id="toasts" role="status" aria-live="polite"></div>
-<div id="boot" role="status"><b>BrickMania</b><i></i><p>Lighting the kiln</p></div>
+<div id="boot" role="status"><b>BrickMania</b><i></i><p>Laying the first course</p></div>
 <noscript>BrickMania needs JavaScript.</noscript>
 <script type="module" src="js/main.js"></script>
 </body>

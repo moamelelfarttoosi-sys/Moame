@@ -218,7 +218,7 @@ const STILL = {
 
   theatre(g, w, h, s) {
     const tint = THEMES[s.world].light;
-    g.fillStyle = grad(g, 0, 0, 0, h, '#1a060d', '#2c0c18', '#12040a');
+    g.fillStyle = grad(g, 0, 0, 0, h, '#0b0e13', '#141821', '#08090d');
     g.fillRect(0, 0, w, h);
     const glow = g.createRadialGradient(w / 2, h * 0.34, 0, w / 2, h * 0.34, max(w, h) * 0.55);
     glow.addColorStop(0, rgba(tint, 0.3));
@@ -237,7 +237,7 @@ const STILL = {
         g.quadraticCurveTo(x + fold * (1 - x / side) * 1.2, h * 0.5, x * 0.45 + fold, h * 0.92);
         g.lineTo(x * 0.45, h * 0.92);
         g.quadraticCurveTo(x * 0.7, h * 0.5, x, 0);
-        g.fillStyle = grad(g, x, 0, x + fold, 0, '#5a0d1c', '#a81f33', '#5a0d1c');
+        g.fillStyle = grad(g, x, 0, x + fold, 0, '#0b0f22', '#2d3870', '#0b0f22');
         g.fill();
       }
       g.fillStyle = '#d9a441';
@@ -249,7 +249,7 @@ const STILL = {
       g.beginPath();
       g.moveTo((i / n) * w, 0);
       g.quadraticCurveTo(((i + 0.5) / n) * w, h * 0.14, ((i + 1) / n) * w, 0);
-      g.fillStyle = i % 2 ? '#8d1a2c' : '#a81f33';
+      g.fillStyle = i % 2 ? '#1f2752' : '#2d3870';
       g.fill();
       g.strokeStyle = '#d9a441';
       g.lineWidth = 3;
@@ -295,7 +295,7 @@ const STILL = {
       for (const d of [-1, 1]) { g.moveTo(x + d * k * 0.5, y + 7); g.lineTo(x + d * k * 0.5, y + 17); }
       g.stroke();
       g.fillStyle = 'rgba(255,255,255,.6)';
-      g.font = `600 ${max(9, k * 0.14)}px Outfit, sans-serif`;
+      g.font = `600 ${max(9, k * 0.14)}px "Instrument Sans", sans-serif`;
       g.textAlign = 'center';
       g.fillText(`${rng.range(2, 9).toFixed(2)} m`, x, y + 28);
     }
@@ -404,10 +404,10 @@ const LIVE = {
       const x = w * (q / 6 + hash(q + k * 9) * 0.08);
       const s2 = u * (0.13 + k * 0.04);
       const y = roof + k * h * 0.07 + hash(q * 3 + k) * h * 0.05;
-      poly(g, [[x - s2, h * 2], [x - s2, y], [x, y - s2 * (0.35 + hash(q + k) * 0.3)], [x + s2, y], [x + s2, h * 2]], ['#7b3a55', '#562744', '#331630'][k]);
+      poly(g, [[x - s2, h * 2], [x - s2, y], [x, y - s2 * (0.35 + hash(q + k) * 0.3)], [x + s2, y], [x + s2, h * 2]], ['#594273', '#323845', '#331630'][k]);
       g.fillStyle = 'rgba(255,205,120,.8)';
       for (const wx of [-0.45, 0.2]) if (hash(q * 5 + k + wx) > 0.45) g.fillRect(x + s2 * wx, y + s2 * 0.18, s2 * 0.2, s2 * 0.28);
-      g.fillStyle = ['#7b3a55', '#562744', '#331630'][k];
+      g.fillStyle = ['#594273', '#323845', '#331630'][k];
       if (q % 2) g.fillRect(x + s2 * 0.45, y - s2 * 0.5, s2 * 0.2, s2 * 0.5); // chimneys
     }
     const thick = max(0, 1 - Math.abs(d - 18) / 26);
@@ -437,7 +437,7 @@ const LIVE = {
     const u = min(w, h);
     const turn = t * (0.18 + late * 0.9);
     for (const [x, y, r, n, d, c] of [[0.02, 0.24, 0.3, 18, 1, '#8a6a2e'], [0.98, 0.7, 0.36, 22, -0.8, '#7a5c28'], [0.13, 0.72, 0.18, 12, -1.6, '#a88238'], [0.9, 0.2, 0.2, 14, 1.4, '#94732f'], [0.24, 0.98, 0.15, 10, 2, '#b8924a']]) {
-      gear(g, w * x, h * y, u * r, n, turn * d, late ? mix(c, '#c0392b', late * 0.5) : c);
+      gear(g, w * x, h * y, u * r, n, turn * d, late ? mix(c, '#b56b36', late * 0.5) : c);
     }
     dial(g, w / 2, h * 0.47, u * 0.4, s, late);
     const a = sin(t * (2 + late * 3)) * 0.35; // pendulum
@@ -522,7 +522,7 @@ const LIVE = {
       const x = (i + row * 0.5) * r * 2.3;
       const b = max(0, sin(s.t * (3 + hash(i) * 3) + i)) * cheer * r * 0.9;
       const y = h - r * (1.7 - row) - b;
-      g.fillStyle = row ? '#0a0206' : '#1c0810';
+      g.fillStyle = row ? '#040507' : '#0d1015';
       g.beginPath();
       g.arc(x, y, r * 0.72, 0, TAU);
       g.rect(x - r, y + r * 0.6, r * 2, r * 3);
@@ -656,7 +656,7 @@ const LIVE = {
     g.clip();
     const ix = cx + ((s.ball?.x ?? 0.5) - 0.5) * R * 0.8;
     const iy = cy + ((s.ball?.y ?? 0.5) - 0.4) * R * 0.45;
-    dot(g, ix, iy, R * 0.42, s.solved ? '#f2a71b' : '#6a4fd0');
+    dot(g, ix, iy, R * 0.42, s.solved ? '#e6b04a' : '#6a4fd0');
     dot(g, ix, iy, R * 0.32, s.solved ? '#ffd36b' : '#8f7ae8');
     dot(g, ix, iy, R * 0.17, '#120d3c');
     dot(g, ix - R * 0.1, iy - R * 0.12, R * 0.06, '#ffffff');
@@ -717,7 +717,7 @@ function dial(g, x, y, r, s, late) {
   g.beginPath();
   g.moveTo(0, 0);
   g.arc(0, 0, r * 0.94, -Math.PI / 2, -Math.PI / 2 + TAU * min(1, left));
-  g.fillStyle = s.frozen ? '#a9dfe8' : late ? mix('#d9b366', '#e5482d', late) : '#d9b366';
+  g.fillStyle = s.frozen ? '#a9dfe8' : late ? mix('#d9b366', '#c9673a', late) : '#d9b366';
   g.fill();
   g.fillStyle = '#2a2016';
   for (let i = 0; i < 60; i++) { g.save(); g.rotate((i / 60) * TAU); g.fillRect(-r * (i % 5 ? 0.004 : 0.014), -r * 0.96, r * (i % 5 ? 0.008 : 0.028), r * (i % 5 ? 0.05 : 0.12)); g.restore(); }
@@ -798,9 +798,9 @@ export class Living {
     else if (e.t === 'chain' && e.n >= 6) at('#ffb36b', 0.8);
     else if (e.t === 'mania') at('#ff7a2a', 1);
     else if (e.t === 'milestone' || e.t === 'board' || e.t === 'surprise' || e.t === 'solved' || e.t === 'corners' || e.t === 'cannon') at(undefined, 0.8);
-    else if (e.t === 'bossPhase' || e.t === 'surge' || e.t === 'beam') at('#ff6a4a', 0.8);
+    else if (e.t === 'bossPhase' || e.t === 'surge' || e.t === 'beam') at('#f19858', 0.8);
     else if (e.t === 'bossDown' || e.t === 'won') at(undefined, 1);
-    else if (e.t === 'lose') at('#8a2f42', 0.7);
+    else if (e.t === 'lose') at('#33405a', 0.7);
     else if (e.t === 'explode' || e.t === 'bossHit') this.s.jolt = min(1, this.s.jolt + (this.calm ? 0 : 0.25));
   }
 

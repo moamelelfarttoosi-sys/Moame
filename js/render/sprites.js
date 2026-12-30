@@ -4,8 +4,8 @@ import { MATERIALS } from './materials.js';
 import { mix, lighten, darken, rgba } from './theme.js';
 
 const BASE = {
-  stone: '#a88b78', iron: '#8a5a45', steel: '#9fb0ba', powder: '#4a1a22', fuse: '#8a3427', ice: '#a9e4ea',
-  slider: '#3c70d6', magnet: '#8c2f6b', repel: '#1c8f86', phase: '#8d7be0', heart: '#3a1216', urn: '#c76a3a', porcelain: '#fbf7f0', energy: '#2b1c6e', chest: '#8a5a22', prism: '#d9c4f7', gilder: '#c98a12', switch: '#f3e6d0', hidden: '#f2a71b',
+  stone: '#a88b78', iron: '#8a5a45', steel: '#9fb0ba', powder: '#262c39', fuse: '#83512e', ice: '#a9e4ea',
+  slider: '#3f6fd0', magnet: '#5b3b80', repel: '#1c8f86', phase: '#8d7be0', heart: '#10151f', urn: '#c76a3a', porcelain: '#fbf7f0', energy: '#2b1c6e', chest: '#8a5a22', prism: '#d9c4f7', gilder: '#c98a12', switch: '#f3e6d0', hidden: '#e6b04a',
 };
 export const brickColor = b => (b.type === 'clay' ? GLAZES[b.color] : BASE[b.type]);
 
@@ -22,7 +22,7 @@ export function roundRect(g, x, y, w, h, r) {
 }
 
 function cracks(g, w, h, n) {
-  g.strokeStyle = 'rgba(20,4,8,.75)';
+  g.strokeStyle = 'rgba(7,10,17,.75)';
   g.lineWidth = Math.max(1, h * 0.06);
   g.lineJoin = 'round';
   const paths = [
@@ -86,7 +86,7 @@ const GLYPH = {
     }
     g.fillStyle = '#ffe2a0';
     g.fill();
-    g.fillStyle = '#f2a71b';
+    g.fillStyle = '#e6b04a';
     for (const s of [0.08, 0.8]) g.fillRect(w * s, h * 0.16, w * 0.12, h * 0.52);
   },
   fuse(g, w, h) {
@@ -168,7 +168,7 @@ const GLYPH = {
     g.lineTo(x + h * 0.13, h * 0.74);
     g.bezierCurveTo(x + h * 0.2, h * 0.62, x + h * 0.46, h * 0.3, x + h * 0.09, h * 0.17);
     g.fill();
-    g.fillStyle = '#c0392b';
+    g.fillStyle = '#b56b36';
     g.fillRect(x - h * 0.25, h * 0.36, h * 0.5, h * 0.08);
   },
   porcelain(g, w, h) {
@@ -177,7 +177,7 @@ const GLYPH = {
         const a = (i / 5) * Math.PI * 2;
         dot(g, w * x + Math.cos(a) * h * 0.15, h * 0.44 + Math.sin(a) * h * 0.15, h * 0.075, '#2a50b4');
       }
-      dot(g, w * x, h * 0.44, h * 0.06, '#f2a71b');
+      dot(g, w * x, h * 0.44, h * 0.06, '#e6b04a');
     }
   },
   energy(g, w, h) {
@@ -237,9 +237,9 @@ const GLYPH = {
   },
   switch(g, w, h) {
     roundRect(g, w * 0.24, h * 0.2, w * 0.52, h * 0.44, h * 0.22);
-    g.fillStyle = '#3a1216';
+    g.fillStyle = '#10151f';
     g.fill();
-    dot(g, w * 0.64, h * 0.42, h * 0.17, '#25b7a6');
+    dot(g, w * 0.64, h * 0.42, h * 0.17, '#2fa394');
     dot(g, w * 0.34, h * 0.42, h * 0.06, '#b98a7a');
   },
   ice(g, w, h) {
@@ -309,13 +309,13 @@ export class Sprites {
     return this.get(`cap${kind}`, 52, 30, g => {
       MATERIALS.glaze(g, 52, 30, def.color);
       if (def.bad) {
-        g.strokeStyle = '#ff6a4a';
+        g.strokeStyle = '#f19858';
         g.lineWidth = 2;
         roundRect(g, 1, 1, 50, 28, 6);
         g.stroke();
       }
       g.translate(26, 13);
-      drawIcon(g, kind, 9, def.color === '#f2a71b' ? '#3a1216' : '#fff6e6');
+      drawIcon(g, kind, 9, def.color === '#e6b04a' ? '#10151f' : '#fff6e6');
     });
   }
 }
@@ -358,7 +358,7 @@ export function drawIcon(g, kind, s, color) {
     stoke() { g.beginPath(); g.moveTo(0, -10); g.bezierCurveTo(9, -1, 8, 9, 0, 9); g.bezierCurveTo(-8, 9, -8, 1, -3, -3); g.bezierCurveTo(-2, 0, 1, -4, 0, -10); g.fill(); },
     relic() { g.beginPath(); g.moveTo(-6, -9); g.lineTo(6, -9); g.lineTo(5, -6); g.bezierCurveTo(13, 0, 6, 8, 3, 9); g.lineTo(-3, 9); g.bezierCurveTo(-6, 8, -13, 0, -5, -6); g.closePath(); g.fill(); g.strokeStyle = 'rgba(60,20,6,.75)'; g.lineWidth = 1.6; line(-7, -1, -3, 2, 0, -1, 3, 2, 7, -1); ring(-9.5, -2, 3, 1.8, 4.4); ring(9.5, -2, 3, -1.3, 1.3); },
     urn() { g.beginPath(); g.moveTo(-5, -10); g.lineTo(5, -10); g.lineTo(4, -7); g.bezierCurveTo(12, -1, 6, 8, 4, 10); g.lineTo(-4, 10); g.bezierCurveTo(-6, 8, -12, -1, -4, -7); g.closePath(); g.fill(); },
-    phase() { g.beginPath(); g.moveTo(-8, 9); g.lineTo(-8, -2); g.arc(0, -2, 8, Math.PI, 0); g.lineTo(8, 9); g.lineTo(4, 5); g.lineTo(0, 9); g.lineTo(-4, 5); g.closePath(); g.fill(); g.fillStyle = 'rgba(20,4,10,.8)'; ball(-3, -2, 1.8); ball(3, -2, 1.8); },
+    phase() { g.beginPath(); g.moveTo(-8, 9); g.lineTo(-8, -2); g.arc(0, -2, 8, Math.PI, 0); g.lineTo(8, 9); g.lineTo(4, 5); g.lineTo(0, 9); g.lineTo(-4, 5); g.closePath(); g.fill(); g.fillStyle = 'rgba(7,10,17,.8)'; ball(-3, -2, 1.8); ball(3, -2, 1.8); },
     life() { g.beginPath(); g.moveTo(0, 9); g.bezierCurveTo(-18, -3, -8, -14, 0, -5); g.bezierCurveTo(8, -14, 18, -3, 0, 9); g.fill(); },
   })[kind]?.();
   g.restore();

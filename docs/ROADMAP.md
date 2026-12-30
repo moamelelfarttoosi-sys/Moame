@@ -52,7 +52,10 @@ The product vision, checked against what the code does. An interface alone never
 | Hidden combinations | Done | Four corners, the giant powder ball, the kiln cat |
 | Graded words: plain, rare, epic, legendary | Done | Slow motion for legendary only |
 | Reward openings | Done | Pot, chest, level, secret and full set |
-| Mode cards with live scenery | Done | Previews of the place, not of a game in progress |
+| Mode windows with live scenery | Done | Previews of the place, not of a game in progress |
+| The Monument: a 3D tower that is your progress | Done | 120 bricks for 120 stars. Turns, takes hits, has a flat version without WebGL2 |
+| One premium identity across menus, game art, app icon and share picture | Done | Tokens, wordmark, type, icons, palettes; a test keeps red out of the interface |
+| Tower frame rate on real phones | Not built | Lowers its own resolution when frames are long; only tried on an emulated graphics card |
 | Reduced motion and calm effects | Done | No curtains, waves, shake or slow motion |
 | Look, sound and fairness judged by people | Not built | Screenshots, tests and bots only |
 
