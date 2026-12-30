@@ -5,6 +5,8 @@ import { Rivals } from './meta/rivals.js';
 import { duelCode, readDuel, cleanName } from './meta/duel.js';
 import { dayKey, weekIndex } from './meta/dates.js';
 import { buildSession, resultOf } from './game/session.js';
+import { MYSTERIES } from './data/mysteries.js';
+import { describe, stageOf } from './game/chaos.js';
 import { ITEM } from './data/items.js';
 import { POWERUPS } from './data/powerups.js';
 import { LEVELS, worldOf } from './data/levels.js';
@@ -83,7 +85,7 @@ class App {
     this.screen = name;
     this.extra = extra;
     const root = $('screen');
-    const ctx = { today, save: this.save, from, title: this.session?.title, sub: this.session?.sub, ...extra };
+    const ctx = { today, save: this.save, from, title: this.session?.title, sub: this.session?.sub, perks: this.sim?.perks, mode: this.session?.spec.mode, ...extra };
     root.innerHTML = name ? SCREENS[name](this.save.data, ctx) : '';
     root.className = menu && name === 'home' ? '' : 'dim';
     root.scrollTop = 0;
@@ -184,6 +186,41 @@ class App {
     this.audio.hush(false);
     this.audio.play(this.sim.boss ? 'boss' : this.session.world);
     this.resize();
+    if (this.sim.draft) return this.draft(); // a run picked up where it was left
+    this.showIntro();
+    document.activeElement?.blur?.();
+  }
+
+  // A Chaos Run waits here until an ability is chosen.
+  draft() {
+    const { sim, session } = this;
+    const n = sim.boardIndex + 1;
+    const kept = session.spec.mode === 'chaos';
+    if (kept) this.save.keepRun({ seed: session.cfg.seed, ...sim.snapshot() });
+    this.state = 'draft';
+    this.input.cancel();
+    $('intro').hidden = true;
+    $('stage').classList.add('idle');
+    this.go('draft', { offer: sim.draft, held: sim.perks, next: describe(stageOf(session.cfg.seed, n)), n, lives: sim.lives, score: sim.score, kept });
+  }
+
+  choose(id) {
+    const { sim, session } = this;
+    if (!sim.choose(id)) return;
+    const { title, tip } = describe(sim.board);
+    session.intro = { title, sub: `Stage ${sim.boardIndex + 1} of 12`, tip };
+    session.world = sim.board.act;
+    session.sub = session.intro.sub;
+    this.state = 'play';
+    this.acc = 0;
+    this.last = 0;
+    $('stage').classList.remove('idle');
+    this.go('');
+    this.renderer.reset(session.world);
+    sim.events.length = 0; // the card already says what comes next
+    this.audio.sound('power');
+    this.audio.play(sim.boss ? 'boss' : session.world);
+    this.resize();
     this.showIntro();
     document.activeElement?.blur?.();
   }
@@ -191,9 +228,10 @@ class App {
   showIntro() {
     const el = $('intro');
     const [b, s, p, em] = el.children;
-    b.textContent = this.session.title;
-    s.textContent = this.session.sub;
-    p.textContent = this.session.tip;
+    const { title, sub, tip } = this.session.intro ?? this.session;
+    b.textContent = title;
+    s.textContent = sub;
+    p.textContent = tip;
     const touch = matchMedia('(pointer: coarse)').matches;
     const first = this.session.spec.mode === 'classic' && this.session.spec.level === 0;
     em.textContent = touch ? (first ? 'Drag to move, tap to launch' : 'Tap to launch. Strike: flick up, or tap with a second finger') : 'Click or press Space to launch';
@@ -254,11 +292,12 @@ class App {
 
   // Note a run given up part-way, for the statistics.
   leave() {
-    if (this.sim?.state === 'play' && this.sim.started) this.save.abandon(this.session.spec);
+    if (this.state !== 'draft' && this.sim?.state === 'play' && this.sim.started) this.save.abandon(this.session.spec);
   }
 
   finish() {
     this.state = 'result';
+    this.session.hints = this.save.data.hints[this.session.spec.key] ?? 0;
     const result = resultOf(this.session);
     const info = this.save.record(result, dayKey());
     $('stage').classList.add('idle');
@@ -354,7 +393,10 @@ class App {
 
   acts = {
     resume() { this.resume(); },
-    restart() { this.leave(); this.start(this.session.spec); },
+    restart() { this.leave(); this.start(this.session.spec.mode === 'chaos' ? { mode: 'chaos' } : this.session.spec); },
+    choose(id) { this.choose(id); },
+    'resume-run'() { this.start({ mode: 'chaos', run: this.save.data.run }); },
+    hint() { this.save.takeHint(dayKey()); this.refresh(); },
     quit() { this.quit(); },
     close() { this.shut(); },
     fullscreen() { this.fullscreen(); },
@@ -553,6 +595,7 @@ class App {
         if (this.lowTime > 0) this.audio.sound('time');
       }
       if (this.state === 'play' && over && this.endClock > 1.7) this.finish();
+      else if (this.state === 'play' && sim.draft && sim.endT > 1.1) this.draft();
     }
     renderer.draw(sim, this.state === 'play' ? this.acc : 0);
   }
@@ -561,6 +604,7 @@ class App {
     for (const e of sim.events) {
       this.renderer.handle(e, sim);
       this.audio.sound(e.t === 'power' && POWERUPS[e.kind].bad ? 'bad' : e.t === 'hoop' ? 'hoop' : e.t, e);
+      if (e.t === 'solved') this.toast('You found it', MYSTERIES.find(m => m.id === e.id).says);
       if (e.t === 'won' || e.t === 'lost') this.input.cancel();
     }
     sim.events.length = 0;

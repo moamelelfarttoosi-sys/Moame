@@ -14,6 +14,7 @@ const FORMS = {
   c: { mode: 'classic', pack: s => s.level, open: a => (Number.isInteger(+a) && LEVELS[a] ? { level: +a } : null) },
   n: { mode: 'endless', pack: () => 0, open: () => ({}), seeded: true },
   t: { mode: 'time', pack: () => 0, open: () => ({}), seeded: true },
+  r: { mode: 'chaos', pack: () => 0, open: () => ({}), seeded: true },
   m: { mode: 'challenge', pack: s => MISSIONS.findIndex(m => m.id === s.id), open: a => (pick(MISSIONS, a) ? { id: pick(MISSIONS, a) } : null) },
   x: { mode: 'lab', pack: s => EXPERIMENTS.findIndex(m => m.id === s.id), open: a => (pick(EXPERIMENTS, a) ? { id: pick(EXPERIMENTS, a) } : null), seeded: true },
   b: { mode: 'boss', pack: s => bosses.indexOf(s.id), open: a => (bosses[a] ? { id: bosses[a] } : null) },

@@ -1,11 +1,11 @@
 // The campaign: five worlds of eight stages, the eighth being a boss.
 // Rows are twelve columns; six-character rows are mirrored. See bricks.js for codes.
 export const WORLDS = [
-  { id: 'terracotta', name: 'Terracotta Row', about: 'Clay, powder and loose bricks' },
-  { id: 'frost', name: 'Frostglaze', about: 'Ice, crosswinds and slick floors' },
-  { id: 'lodestone', name: 'Lodestone Works', about: 'Magnets, bumpers and rotors' },
-  { id: 'night', name: 'Night Shift', about: 'Darkness, phantoms and portals' },
-  { id: 'crucible', name: 'The Crucible', about: 'Kiln hearts, gravity and sinking walls' },
+  { id: 'terracotta', name: 'Terracotta Row', about: 'Clay, powder and loose bricks', dark: 'The ovens have gone out along the row.', lit: 'Every oven on the row is lit again.' },
+  { id: 'frost', name: 'Frostglaze', about: 'Ice, crosswinds and slick floors', dark: 'Nobody has crossed the ice since Rimefang came.', lit: 'Lamps burn on the ice and the boats are back.' },
+  { id: 'lodestone', name: 'Lodestone Works', about: 'Magnets, bumpers and rotors', dark: 'The works stand still. Something holds the machines.', lit: 'The works run day and night.' },
+  { id: 'night', name: 'Night Shift', about: 'Darkness, phantoms and portals', dark: 'The lamplighters never came home.', lit: 'The night market is open.' },
+  { id: 'crucible', name: 'The Crucible', about: 'Kiln hearts, gravity and sinking walls', dark: 'The first kiln burns for one master.', lit: 'The first kiln burns for the whole town.' },
 ];
 
 const rotor = (x, y, len, speed, move) => ({ k: 'rotor', x, y, len, speed, move });
@@ -29,7 +29,7 @@ export const LEVELS = [
     rows: ['aaaaaa', 'a11111', 'a1222U', 'a12...', 'a12.E.', 'a12...', 'a12...'] },
   { name: 'Fuse box', tip: 'Strike from the middle of the paddle for a Perfect. A second ball leaves from the opposite side.',
     rows: ['1L1111', '222222', 'a.a.a.', '333L33', '444444', '.E..E.'] },
-  { name: 'Courtyard', tip: 'Steel only gives way to Mania, unless you find the switch.',
+  { name: 'Courtyard', room: 'oven', tip: 'Steel only gives way to Mania, unless you find the switch.',
     rows: ['666666', '6XX..6', '6X.UU6', '6X.ES6', '6X...6', '666666', '......', '..??..'] },
   { name: 'The Mason', boss: 'mason', tip: 'Three cracks shatter your paddle. Dodge the rubble, or smash it with the ball.' },
 
@@ -38,7 +38,7 @@ export const LEVELS = [
     rows: ['IIIIII', '555555', 'I3I3I3', '555555', '..U...'] },
   { name: 'Black ice', tip: 'The floor is slick. Your paddle keeps sliding, so brake early.', mods: { slippery: true },
     rows: ['..IIII', '.I4444', 'I44E44', 'I44444', '.I4444', '..IIII'] },
-  { name: 'Crosswind', tip: 'The wind blows to the right. Aim against it.', ents: [wind(440, 760, 330)],
+  { name: 'Crosswind', room: 'icebox', tip: 'The wind blows to the right. Aim against it.', ents: [wind(440, 760, 330)],
     rows: ['333333', '.55555', '..IIII', '..E555', '....UU', '.....?'] },
   { name: 'Icicles', tip: 'Prisms throw five splinters onwards. Line them up.',
     rows: ['IIIIII', 'I5C5I5', 'I5I.I5', 'ICI.IE', '..I.I.', '..C...'] },
@@ -61,9 +61,9 @@ export const LEVELS = [
     rows: ['555555', '5R55R5', '44D444', '4E44E4', 'aaaaaa'] },
   { name: 'Polarity', tip: 'Repellers push the ball away. Come at them from the side.',
     rows: ['PP..RR', '66..22', '66EE22', '66..22', 'aaMMaa', '..U...'] },
-  { name: 'Gearbox', tip: 'The rotors travel. So should you.',
+  { name: 'Gearbox', room: 'hoard', tip: 'The rotors travel. So should you.',
     ents: [rotor(360, 520, 190, 1.9, pan(170, 7)), bumper(90, 600, 22), bumper(630, 600, 22)],
-    rows: ['bb11bb', 'b1L111', '111111', 'a.PP.a', '222222', '.M....'] },
+    rows: ['bb11bb', 'b1L111', '111111', 'a.PP.a', '222222', '.M..?.'] },
   { name: 'Iron filings', tip: 'Feed the magnet a fast ball and it will do the aiming.',
     rows: ['a.a.a.', '.6.6.6', 'a.P.a.', '.6.E.6', 'a.a.P.', '.6.6.6', 'b.b.b.'], ents: [bumper(360, 560, 26, pan(200, 6))] },
   { name: 'The foundry', tip: 'Break the frame or slip the ball inside. Both work.',
@@ -78,7 +78,7 @@ export const LEVELS = [
     rows: ['GGGGGG', '55Z555', 'G5G5G5', '555555', 'GGGGGG'] },
   { name: 'Back door', tip: 'Portals keep your speed and direction.', ents: [portal(90, 640, 360, 112)],
     rows: ['aaaa..', 'a55a..', 'a5Ea..', 'a55aaa', 'bXXXXb', '......', '..G.G.'] },
-  { name: 'Night market', tip: 'Something is hidden in the gaps.', mods: { dark: true },
+  { name: 'Night market', room: 'cellar', tip: 'Something is hidden in the gaps.', mods: { dark: true },
     rows: ['6.4.2.', '.?.U.Z', '4.2.6.', '.G.G.G', '2.6.4.', '.M....', 'aaa.aa'] },
   { name: 'Séance', tip: 'Alternate rows take turns.', ents: [portal(110, 560, 610, 560), rotor(360, 560, 150, 1.4)],
     rows: ['bGbGbG', 'GEGGEG', '333333', 'GGGGGG', '555555', 'G.G.G.'] },
@@ -103,7 +103,7 @@ export const LEVELS = [
   { name: 'Clockwork', tip: 'Everything moves. Find the rhythm.', mods: { slippery: true },
     ents: [rotor(180, 580, 150, 2.4), rotor(540, 580, 150, -2.4), portal(360, 640, 360, 112)],
     rows: ['bLbb..', 'M.....', 'aHaa..', '.M....', '2E22..', '..M...', '666666'] },
-  { name: 'Last bricks', tip: 'Everything you have learned.', mods: { descend: 2.6 }, ents: [bumper(110, 640, 24), bumper(610, 640, 24)],
+  { name: 'Last bricks', room: 'vault', tip: 'Everything you have learned.', mods: { descend: 2.6 }, ents: [bumper(110, 640, 24), bumper(610, 640, 24)],
     rows: ['bbbbbb', 'bHLEPb', 'a5555a', 'aGICGa', 'a5E5Ha', 'bbabba', '..U.?.'] },
   { name: 'The Kilnmaster', boss: 'kiln', tip: 'Every trick you have met, in one furnace.' },
 ];

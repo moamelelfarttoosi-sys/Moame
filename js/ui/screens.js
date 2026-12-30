@@ -1,7 +1,9 @@
 // Menu screens as pure functions of the save data. This file has the play and
 // system pages; the hub pages are in hub.js and the components in kit.js.
-import { LEVELS, WORLDS } from '../data/levels.js';
-import { MISSIONS, EXPERIMENTS, HIDDEN_STAGE } from '../data/modes.js';
+import { MISSIONS, EXPERIMENTS } from '../data/modes.js';
+import { PERKS, KIND_NAME } from '../data/perks.js';
+import { mysteryFor } from '../data/mysteries.js';
+import { RUN_BOSSES } from '../game/chaos.js';
 import { BRICKS } from '../data/bricks.js';
 import { POWERUPS } from '../data/powerups.js';
 import { ITEM, RARITY } from '../data/items.js';
@@ -9,7 +11,7 @@ import { BOSSES, BOSS_ORDER } from '../game/boss.js';
 import { dailyFor, nextSpec } from '../game/session.js';
 import { levelOf } from '../meta/level.js';
 import { adviceFor, timing } from '../meta/coach.js';
-import { longDate } from '../meta/dates.js';
+import { shortDate } from '../meta/dates.js';
 import { HUB } from './hub.js';
 import { fmt, plural, clockTime, icon, star, stars, gems, pay, art, spec, rarity, sourceOf, top } from './kit.js';
 
@@ -17,35 +19,50 @@ const best = n => (n ? `Best ${fmt(n)}` : 'Not played yet');
 const pips = n => `<span class="pips" role="img" aria-label="Difficulty ${n} of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 const modeCard = (c, attr, id, name, about, hard, reward, foot) => `<button class="card ${c}" ${attr}>${art('mode', id, 250, 120)}<h3>${name}</h3><p>${about}</p><dl><div><dt>Difficulty</dt><dd>${pips(hard)}</dd></div><div><dt>Rewards</dt><dd>${reward}</dd></div></dl><span class="foot">${foot}</span></button>`;
 
+const build = held => { const list = Object.entries(held); return list.length ? `<ul class="build" aria-label="Your abilities">${list.map(([id, n]) => `<li class="k-${PERKS[id].kind}" title="${PERKS[id].about}">${PERKS[id].name}${n > 1 ? ` ×${n}` : ''}</li>`).join('')}</ul>` : ''; };
+
 export const SCREENS = {
   ...HUB,
 
-  modes(d) {
+  modes(d, { save, today }) {
     const sum = Object.values(d.stars).reduce((a, b) => a + b, 0);
     const missions = MISSIONS.filter(m => d.done[`m-${m.id}`]).length;
     const labs = EXPERIMENTS.filter(m => d.done[`x-${m.id}`]).length;
     const bosses = BOSS_ORDER.filter(b => d.bosses[b]).length;
     return `<div class="page">${top('Play', null, `<button class="btn small" data-go="guide">${icon('book')}Field guide</button>`)}<div class="cards">
-      ${modeCard('c0', 'data-go="stages"', 'classic', 'Classic', 'Forty stages across five worlds, each guarded by a boss.', 2, '10 shards a star', `${sum} of 120 stars`)}
+      ${modeCard('c0', 'data-go="stages"', 'classic', 'Classic', 'Forty stages across the five districts of the town, each guarded by a boss.', 2, '10 shards a star', `${sum} of 120 stars`)}
+      ${modeCard('c4', 'data-go="chaos"', 'chaos', 'Chaos Run', 'Twelve random walls and four bosses. Choose an ability after each stage and see what it turns into.', 4, 'Portraits, shards and a title', save.run ? `Stage ${save.run.n + 1}, waiting for you` : d.stats.bestStage ? `Furthest: stage ${d.stats.bestStage} of 12` : 'Not played yet')}
+      ${modeCard('c2', 'data-go="daily"', 'daily', 'Daily', 'One shared wall, and one mystery with a rule nobody tells you.', 3, 'Shards every day', d.solved[today] ? 'Today’s mystery solved' : 'New today')}
       ${modeCard('c2', spec({ mode: 'endless' }), 'endless', 'Endless', 'The wall keeps sinking. Hold it above the line for as long as you can.', 3, 'XP for every brick', d.best.endless ? `Best ${fmt(d.best.endless)}, row ${d.stats.bestDepth}` : 'Not played yet')}
       ${modeCard('c1', spec({ mode: 'time' }), 'time', 'Time attack', 'Two minutes. Every wall you clear buys fifteen seconds more.', 3, 'Up to three medals', best(d.best.time))}
       ${modeCard('c3', 'data-go="missions"', 'challenge', 'Challenge', 'Twelve missions, each with its own rule to beat.', 4, '25 shards a mission', `${missions} of 12 complete`)}
-      ${modeCard('c4', 'data-go="bosses"', 'boss', 'Boss', 'Face the five bosses one at a time, or all of them in the gauntlet.', 5, 'Portraits and 30 shards', `${bosses} of 5 defeated`)}
+      ${modeCard('c1', 'data-go="bosses"', 'boss', 'Boss', 'Face the five bosses one at a time, or all of them in the gauntlet.', 5, 'Portraits and 30 shards', `${bosses} of 5 defeated`)}
       ${modeCard('c5', 'data-go="lab"', 'lab', 'Experimental', 'Six walls where the physics have been tampered with.', 3, '25 shards a wall', `${labs} of 6 cleared`)}
     </div></div>`;
   },
 
-  stages(d) {
-    const hidden = d.secrets.kiln ? `<section class="world c5"><header><h3>${HIDDEN_STAGE.name}</h3><p>${HIDDEN_STAGE.about}</p></header><button class="btn go" ${spec({ mode: 'secret', id: 'kiln' })}>${d.done['s-kiln'] ? 'Play again' : 'Light it'}</button></section>` : '';
-    return `<div class="page">${top('Stages', 'modes')}${hidden}${WORLDS.map((w, i) => {
-      const list = LEVELS.slice(i * 8, i * 8 + 8);
-      const got = list.reduce((n, _, k) => n + (d.stars[i * 8 + k] ?? 0), 0);
-      return `<section class="world c${[0, 2, 4, 3, 1][i]}"><header><h3>${w.name}</h3><p>${w.about}</p><b>${got} of 24 stars</b></header><div class="lv">${list.map((L, k) => {
-        const n = i * 8 + k;
-        const open = n < d.unlocked;
-        return `<button ${open ? spec({ mode: 'classic', level: n }) : 'disabled'} class="${n === d.unlocked - 1 ? 'now' : ''}" aria-label="Stage ${n + 1}, ${L.name}${open ? '' : ', locked'}" title="${L.name}">${open ? `${L.boss ? 'Boss' : n + 1}${stars(d.stars[n] ?? 0)}` : icon('lock')}</button>`;
-      }).join('')}</div></section>`;
-    }).join('')}</div>`;
+  chaos(d, { save }) {
+    const run = save.run;
+    const met = RUN_BOSSES.filter(b => d.bosses[b]).length;
+    return `<div class="page">${top('Chaos Run', 'modes')}<div class="split">
+      <section class="sheet"><p>Twelve walls, no two runs alike. After each one you choose an ability, and they add up. Every third stage is a boss. You have three lives, and each boss you beat gives you another.</p>
+        ${run ? `<div class="held"><h3>Waiting for you</h3><p>${run.n} of 12 stages cleared, ${plural(run.lives, 'life', 'lives')}, ${fmt(run.score)} points</p>${build(run.perks)}</div>` : ''}
+        <div class="stack">${run ? `<button class="btn go" data-act="resume-run">Carry on</button><button class="btn" ${spec({ mode: 'chaos' })}>Start a new run instead</button>` : `<button class="btn go" ${spec({ mode: 'chaos' })}>Start a run</button>`}</div>
+        <p class="bit">${d.stats.bestStage ? `Furthest: ${d.stats.chaosWins ? `finished ${plural(d.stats.chaosWins, 'time')}` : `stage ${d.stats.bestStage} of 12`}. ${best(d.best.chaos)}` : 'Not played yet'}</p></section>
+      <section class="sheet"><h3>Bosses<small> ${met} of 4 defeated</small></h3><ul class="foes">${RUN_BOSSES.map((id, i) => `<li>${art(d.bosses[id] ? 'boss' : 'shadow', id, 150, 116)}<b>${d.bosses[id] ? BOSSES[id].name : 'Not beaten yet'}</b><small>Stage ${i * 3 + 3}</small></li>`).join('')}</ul></section></div></div>`;
+  },
+
+  // Between the stages of a run.
+  draft(d, { offer, held, next, n, lives, score, kept }) {
+    return `<div class="modal"><div class="sheet draft"><h2>Choose one</h2><p>${n} of 12 cleared, ${plural(lives, 'life', 'lives')}, ${fmt(score)} points</p>
+      <div class="perks">${offer.map(id => {
+        const p = PERKS[id];
+        const pair = p.with.find(x => held[x]) ?? Object.keys(held).find(x => PERKS[x].with.includes(id));
+        return `<button class="perk k-${p.kind}" data-act="choose" data-arg="${id}"><small>${KIND_NAME[p.kind]}${held[id] ? `, you have ${held[id]}` : ''}</small><b>${p.name}</b><span>${p.about}</span>${pair ? `<em>Works with ${PERKS[pair].name}</em>` : ''}</button>`;
+      }).join('')}</div>
+      ${build(held)}
+      <div class="up-next">${next.boss ? art('boss', next.boss, 92, 78) : ''}<p><b>Next: ${next.title}</b>${next.tip}</p></div>
+      ${kept ? '<button class="btn quiet" data-act="quit">Save and leave</button>' : ''}</div></div>`;
   },
 
   missions(d, { save }) {
@@ -73,11 +90,18 @@ export const SCREENS = {
   daily(d, { today }) {
     const day = dailyFor(today);
     const key = `d-${today}`;
-    return `<div class="page narrow">${top('Daily wall', 'home')}<div class="sheet center">
-      <h3>${longDate(today)}</h3>${art('board', today, 336, 190)}
-      <p><b>${day.twists.map(t => t.name).join(' and ')}</b><br>The same wall for everyone today. A new one arrives at midnight.</p>
-      <button class="btn go" ${spec({ mode: 'daily', key: today })}>${d.done[key] ? 'Play again' : 'Start'}</button>
-      <p class="bit">${d.done[key] ? `Cleared. ${best(d.best[key])}` : `Reward: ${20 + Math.min(7, d.streak.n + 1) * 5} shards, and more for each day in a row`}</p>
+    const m = mysteryFor(today);
+    const took = d.hints[today] ?? 0;
+    const solved = d.solved[today];
+    return `<div class="page">${top('Daily', 'home', `<span class="bit">${shortDate(today)}</span>`)}<div class="split">
+      <section class="sheet center"><h3>Daily wall</h3>${art('board', today, 280, 150)}
+        <p><b>${day.twists.map(t => t.name).join(' and ')}</b><br>The same wall for everyone today.</p>
+        <button class="btn go" ${spec({ mode: 'daily', key: today })}>${d.done[key] ? 'Play again' : 'Start'}</button>
+        <p class="bit">${d.done[key] ? `Cleared. ${best(d.best[key])}` : `Reward: ${20 + Math.min(7, d.streak.n + 1) * 5} shards, and more for each day in a row`}</p></section>
+      <section class="sheet center"><h3>Daily mystery</h3>${solved ? `<p class="answer"><b>${m.name}</b>${m.says}</p>` : `${art('board', `mystery:${today}`, 280, 150)}<p>One rule on this wall is not written down. Play around until it gives itself away.</p>`}
+        <button class="btn teal" ${spec({ mode: 'mystery', key: today })}>${solved ? 'Play it knowing' : d.done[`y-${today}`] ? 'Look again' : 'Look into it'}</button>
+        ${solved ? '' : `<div class="hints">${m.hints.slice(0, took).map((h, i) => `<p><b>Hint ${i + 1}</b>${h}</p>`).join('')}${took < 3 ? `<button class="btn small" data-act="hint">${took ? 'Another hint' : 'Give me a hint'}</button>` : ''}</div>`}
+        <p class="bit">${solved ? `Solved${took ? ` with ${plural(took, 'hint')}` : ' without a hint'}. ${best(d.best[`y-${today}`])}` : 'Reward: 30 shards for the secret, 20 for the wall. Hints cost nothing but the third star'}</p></section>
     </div></div>`;
   },
 
@@ -103,16 +127,16 @@ export const SCREENS = {
       <h3 class="sub">Power-ups</h3><div class="list">${Object.entries(POWERUPS).map(([k, p]) => row(art('power', k, 74, 44), p.name, `${p.about}.`)).join('')}</div></div>`;
   },
 
-  pause(d, { title, sub }) {
-    return `<div class="modal"><div class="sheet"><h2>Paused</h2><p>${title}<br><small>${sub}</small></p><div class="stack"><button class="btn go" data-act="resume">Resume</button><button class="btn" data-act="restart">Restart</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-act="quit">Leave the run</button></div></div></div>`;
+  pause(d, { title, sub, perks = {}, mode }) {
+    return `<div class="modal"><div class="sheet"><h2>Paused</h2><p>${title}<br><small>${sub}</small></p>${build(perks)}${mode === 'chaos' && d.run ? '<p class="bit">Leave now and the run waits at your last choice</p>' : ''}<div class="stack"><button class="btn go" data-act="resume">Resume</button><button class="btn" data-act="restart">${mode === 'chaos' ? 'New run' : 'Restart'}</button><button class="btn" data-go="settings">Settings</button><button class="btn" data-act="quit">Leave the run</button></div></div></div>`;
   },
 
   result(d, { result: r, info, title }) {
     const { mode } = r.spec;
     const next = r.won ? nextSpec(r.spec) : null;
     const s = r.stats;
-    const open = ['endless', 'time', 'weekly', 'duel'].includes(mode); // runs without a plain pass or fail
-    const head = r.duel ? (r.duel.won ? 'Duel won' : 'Duel lost') : mode === 'weekly' ? (info.weekly.better ? 'Posted' : 'Run over') : mode === 'time' ? 'Time' : r.won ? (mode === 'boss' ? 'Defeated' : 'Cleared') : 'Game over';
+    const open = ['endless', 'chaos', 'mystery', 'time', 'weekly', 'duel'].includes(mode); // runs without a plain pass or fail
+    const head = r.duel ? (r.duel.won ? 'Duel won' : 'Duel lost') : mode === 'weekly' ? (info.weekly.better ? 'Posted' : 'Run over') : mode === 'time' ? 'Time' : r.won ? (mode === 'chaos' ? 'Run complete' : mode === 'boss' ? 'Defeated' : 'Cleared') : mode === 'chaos' ? `Stage ${s.boards + 1} of 12` : 'Game over';
     const line = info.isBest ? (info.prevBest ? `New best, up from ${fmt(info.prevBest)}` : 'First score on the board') : info.prevBest ? `Best ${fmt(info.prevBest)}, ${fmt(Math.max(1, info.prevBest - r.score))} away` : '';
     const w = info.weekly;
     const hit = timing(s);
@@ -125,6 +149,7 @@ export const SCREENS = {
       ${medals ? `<div class="medals" role="img" aria-label="${r.stars} of 3 stars">${[1, 2, 3].map(i => star(r.stars >= i).replace('<svg', `<svg style="animation-delay:${0.25 + i * 0.22}s"`)).join('')}</div>` : ''}
       ${w && w.contest.id !== 'score' ? `<div class="big">${w.value === null ? 'No time' : fmt(w.value)}</div><p class="best">${w.value === null ? '' : w.contest.unit}</p>` : `<div class="big" id="r-score">${fmt(r.score)}</div><p class="best">${line}</p>`}
       ${w ? `<p class="best">${w.value === null ? 'Only cleared walls count this week' : w.ready && w.rank ? `Rank ${w.rank} of ${w.rows.length} this week` : 'Entered this week’s competition'}</p>` : ''}
+      ${mode === 'mystery' && s.mystery ? `<p class="answer"><b>${mysteryFor(r.spec.key).name}</b>${mysteryFor(r.spec.key).says}</p>` : ''}${mode === 'chaos' ? build(r.perks) : ''}
       ${r.goals.length ? `<ul class="goals">${r.goals.map(([g, on]) => `<li class="${on ? 'on' : ''}">${star(on)}${g}</li>`).join('')}</ul>` : ''}
       <div class="facts">${facts.map(([k, v, key]) => `<div class="${key in was ? 'best-yet' : ''}"><b>${v}</b>${k}${key in was ? `<em>Best, was ${fmt(was[key])}</em>` : ''}</div>`).join('')}</div>
       <p class="coach">${adviceFor(r, d.stats)}</p>
@@ -135,7 +160,7 @@ export const SCREENS = {
       ${info.rewards.length ? `<ul class="pays">${info.rewards.map(p => `<li>${p.why}${gems(p.n)}</li>`).join('')}</ul>` : ''}
       ${r.score > 0 ? `<button class="btn quiet" data-act="share">${icon('share')}Share or challenge a friend</button>` : ''}
       <div class="stack foot">${next ? `<button class="btn go" ${spec(next)}>${mode === 'classic' ? 'Next stage' : 'Next'}</button>` : ''}
-        <div class="pair"><button class="btn ${next ? '' : 'go'}" data-act="restart">${r.won ? 'Play again' : 'Retry'}</button><button class="btn" data-act="quit">Done</button></div></div>
+        <div class="pair"><button class="btn ${next ? '' : 'go'}" data-act="restart">${mode === 'chaos' ? 'New run' : r.won ? 'Play again' : 'Retry'}</button><button class="btn" data-act="quit">Done</button></div></div>
     </div></div>`;
   },
 };

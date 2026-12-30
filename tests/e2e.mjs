@@ -28,7 +28,7 @@ async function open(w, h, opts = {}, save) {
   await p.waitForFunction(() => window.brickmania?.title?.w);
   return p;
 }
-const SCREENS = ['home', 'modes', 'stages', 'missions', 'bosses', 'lab', 'daily', 'events', 'ranks', 'duels', 'records', 'profile', 'achievements', 'collection', 'stats', 'settings', 'guide'];
+const SCREENS = ['home', 'modes', 'stages', 'chaos', 'missions', 'bosses', 'lab', 'daily', 'events', 'ranks', 'duels', 'records', 'profile', 'achievements', 'collection', 'stats', 'settings', 'guide'];
 // Everything open and something to claim everywhere.
 const RICH = {
   v: 2, xp: 9000, name: 'Wide Name Fourt', stats: { secrets: 9, bricks: 4000, runs: 40, bestScore: 1234567 }, secrets: { potter: 1, kiln: 1 }, tele: { runs: { classic: 9, c4: 4 }, wins: { classic: 5, c4: 1 }, time: { classic: 900 }, score: { classic: 90000 }, powers: { split: 5 } },
@@ -354,7 +354,7 @@ const tests = {
     await p.reload();
     await p.waitForFunction(() => window.brickmania?.title?.w);
     await A(p, () => brickmania.go('stages'));
-    assert.match(await p.locator('.lv .now').getAttribute('aria-label'), /^Stage 2,/);
+    assert.match(await p.locator('.land .now').getAttribute('aria-label'), /^Stage 2,/);
   },
 
   async 'collection, settings and reset persist'() {
@@ -452,7 +452,8 @@ const tests = {
       for (const id of ['frost', 'neon', 'hunt', 'cosmic', 'cup']) for (let stage = 0; stage < 5; stage++) specs.push({ mode: 'event', id, stage });
       for (let week = 51; week < 56; week++) specs.push({ mode: 'weekly', week });
       specs.push({ mode: 'secret', id: 'kiln' }, { mode: 'boss', id: 'potter' }, { mode: 'duel', base: { mode: 'classic', level: 3 }, score: 500, name: 'Ada' });
-      specs.push({ mode: 'endless' }, { mode: 'time' }, { mode: 'daily', key: '2027-01-05' });
+      specs.push({ mode: 'endless' }, { mode: 'time' }, { mode: 'daily', key: '2027-01-05' }, { mode: 'chaos', seed: 4 });
+      for (let d = 1; d < 8; d++) specs.push({ mode: 'mystery', key: `2027-01-0${d}` });
       for (const s of specs) {
         brickmania.start(s);
         const m = brickmania.sim;
@@ -473,6 +474,50 @@ const tests = {
       return specs.length;
     });
     return `${n} runs`;
+  },
+
+  async 'Chaos Run: choose, leave, carry on, and meet the boss'() {
+    const p = await open(1000, 760);
+    await A(p, () => { brickmania.go('chaos'); });
+    await click(p, '#screen .btn.go');
+    const clear = () => A(p, () => { brickmania.act(); const m = brickmania.sim; for (const b of m.bricks) if (b.type !== 'steel') b.alive = false; m.remaining = 0; });
+    await clear();
+    await p.waitForSelector('.draft');
+    assert.equal(await p.locator('.perk').count(), 3);
+    await click(p, '.perk');
+    assert.deepEqual(await A(p, () => [brickmania.state, brickmania.sim.boardIndex, Object.keys(brickmania.sim.perks).length]), ['play', 1, 1]);
+    await clear();
+    await p.waitForSelector('.draft');
+    await click(p, '[data-act=quit]');
+    assert.equal((await state(p)).screen, 'chaos');
+    await p.reload();
+    await p.waitForFunction(() => window.brickmania?.title?.w);
+    await A(p, () => { brickmania.go('chaos'); });
+    await click(p, '[data-act=resume-run]');
+    await p.waitForSelector('.draft');
+    await click(p, '.perk');
+    assert.equal(await A(p, () => brickmania.sim.boss?.id), 'fortress');
+    assert.match(await p.locator('#h-label').textContent(), /Stage 3 of 12/);
+    await A(p, () => { brickmania.sim.lives = 1; brickmania.sim.lose?.('x'); brickmania.sim.state = 'lost'; });
+    await p.waitForFunction(() => brickmania.state === 'result');
+    assert.match(await p.locator('#screen h2').textContent(), /Stage 3 of 12/);
+    assert.equal(await A(p, () => brickmania.save.data.run), '');
+    await p.context().close();
+  },
+
+  async 'mystery: hints appear one at a time, and finding it says so'() {
+    const p = await open(1000, 760);
+    await A(p, () => { brickmania.go('daily'); });
+    await click(p, '[data-act=hint]');
+    assert.equal(await p.locator('.hints p').count(), 1);
+    await click(p, '#screen .btn.teal');
+    await A(p, () => { brickmania.act(); brickmania.sim.solve(); });
+    await p.waitForFunction(() => /You found it/.test(document.getElementById('toasts').textContent));
+    await A(p, () => { brickmania.sim.state = 'won'; });
+    await p.waitForSelector('.result .answer');
+    await A(p, () => { brickmania.quit(); });
+    assert.match(await p.locator('#screen').textContent(), /Solved with 1 hint/);
+    await p.context().close();
   },
 
   async 'heavy frames are cheap and memory is stable'() {

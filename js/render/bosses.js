@@ -193,6 +193,150 @@ const PAINT = {
     g.fillRect(-60, -38 + b.lid * 48, 120, 5);
     g.restore();
   },
+  fortress(g, b) {
+    const c = '#8d7466';
+    for (const s of [-1, 1]) { // towers
+      block(g, s * 80 - 24, -62, 48, 98, darken(c, 0.15), 4);
+      for (const i of [-1, 0, 1]) block(g, s * 80 - 7 + i * 17, -76, 14, 20, c, 2);
+    }
+    block(g, -70, -36, 140, 72, c, 4);
+    for (let i = 0; i < 6; i++) block(g, -66 + i * 23, -50, 16, 20, lighten(c, 0.08), 2);
+    g.strokeStyle = 'rgba(40,16,14,.4)';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    for (const [x, y, x2, y2] of [[-70, -4, -44, -4], [44, -4, 70, -4], [-70, 16, 70, 16], [-56, -4, -56, 16], [56, -4, 56, 16]]) { g.moveTo(x, y); g.lineTo(x2, y2); }
+    g.stroke();
+    g.fillStyle = '#1c060c'; // gate
+    g.beginPath();
+    g.moveTo(-24, 34);
+    g.lineTo(-24, 20);
+    g.arc(0, 20, 24, Math.PI, 0);
+    g.lineTo(24, 34);
+    g.fill();
+    g.fillStyle = '#c9d3d8';
+    for (let i = 0; i < 4; i++) g.fillRect(-18 + i * 11, 4, 4, 30);
+    eyes(g, b, 28, -16, 11, '#ff9a5a', 0.3);
+    for (const s of [-1, 1]) { // flags
+      g.fillStyle = '#e5482d';
+      const w = Math.sin(b.t * 4 + s) * 4;
+      g.beginPath();
+      g.moveTo(s * 80, -108);
+      g.lineTo(s * 80 + 28, -100 + w);
+      g.lineTo(s * 80, -90);
+      g.fill();
+      g.fillStyle = '#3a1216';
+      g.fillRect(s * 80 - 2, -110, 4, 36);
+    }
+  },
+  core(g, b) {
+    const open = b.open;
+    b.lid = (b.lid ?? 1) + ((open ? 0 : 1) - (b.lid ?? 1)) * 0.15;
+    const lit = open ? '#8ff0e0' : '#3b7f86';
+    g.beginPath();
+    g.arc(0, 0, 58, 0, TAU);
+    g.fillStyle = '#0d2f3a';
+    g.fill();
+    for (let i = 0; i < 3; i++) { // rings of light
+      const a = b.t * (1.4 + i * 0.5) * (i % 2 ? -1 : 1);
+      g.beginPath();
+      g.arc(0, 0, 46 - i * 9, a, a + 4.2);
+      g.lineWidth = 5;
+      g.strokeStyle = rgba(lit, 0.9 - i * 0.2);
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(0, 0, 21 + Math.sin(b.t * 6) * 2, 0, TAU);
+    g.fillStyle = open ? '#f2fffb' : '#245a63';
+    g.fill();
+    for (let i = 0; i < 6; i++) { // shell plates swing out when it opens
+      g.save();
+      g.rotate((i / 6) * TAU + b.t * 0.2);
+      g.translate(0, -(44 + (1 - b.lid) * 24));
+      g.beginPath();
+      g.moveTo(-27, 14);
+      g.quadraticCurveTo(0, 24, 27, 14);
+      g.lineTo(21, -13);
+      g.quadraticCurveTo(0, -22, -21, -13);
+      g.closePath();
+      g.fillStyle = i % 2 ? '#56707a' : '#6c8893';
+      g.fill();
+      g.fillStyle = rgba(lit, 0.9);
+      g.fillRect(-9, -8, 18, 4);
+      g.restore();
+    }
+    eyes(g, b, 13, -3, 8, lit, 0.35);
+  },
+  fracture(g, b) {
+    const warn = b.shiftT > 0 ? Math.sin(b.t * 40) * 6 : 0;
+    const parts = [[-30, -34, 0], [26, -38, 1], [48, 4, 2], [22, 40, 0], [-24, 42, 1], [-50, 2, 2]];
+    g.beginPath();
+    g.arc(0, 0, 40, 0, TAU);
+    g.fillStyle = '#120a33';
+    g.fill();
+    parts.forEach(([x, y, k], i) => {
+      const f = 1.02 + Math.sin(b.t * 1.8 + i) * 0.07 + warn * 0.02;
+      g.save();
+      g.translate(x * f, y * f);
+      g.rotate(Math.atan2(y, x) + Math.sin(b.t + i) * 0.12);
+      g.beginPath();
+      for (const [px, py] of [[-26, -20], [14, -26], [30, 2], [8, 25], [-24, 17]]) g.lineTo(px, py);
+      g.closePath();
+      g.fillStyle = ['#7a6bff', '#5b4bd0', '#9d92ff'][k];
+      g.fill();
+      g.beginPath();
+      for (const [px, py] of [[-26, -20], [14, -26], [2, -4]]) g.lineTo(px, py);
+      g.closePath();
+      g.fillStyle = 'rgba(255,255,255,.35)';
+      g.fill();
+      g.restore();
+    });
+    eyes(g, b, 19, -3, 13, warn ? '#ffffff' : '#ffb98a', 0.3);
+  },
+  overlord(g, b) {
+    const c = '#3a1020';
+    g.fillStyle = '#e5482d'; // cape
+    g.beginPath();
+    g.moveTo(-86, -40);
+    g.lineTo(-124, 74 + Math.sin(b.t * 2) * 6);
+    g.lineTo(124, 74 + Math.sin(b.t * 2 + 1) * 6);
+    g.lineTo(86, -40);
+    g.fill();
+    block(g, -92, -34, 184, 92, c, 14);
+    for (const s of [-1, 1]) {
+      block(g, s * 94 - 24, -46, 48, 44, '#6d1d38', 10); // shoulders
+      g.fillStyle = '#f2a71b';
+      g.beginPath();
+      g.moveTo(s * 94 - 9, -46);
+      g.lineTo(s * 94, -78);
+      g.lineTo(s * 94 + 9, -46);
+      g.fill();
+    }
+    block(g, -58, -70, 116, 74, '#54162c', 14); // head
+    g.fillStyle = '#f2a71b'; // crown of five
+    g.beginPath();
+    g.moveTo(-58, -66);
+    for (let i = 0; i < 5; i++) {
+      g.lineTo(-58 + i * 29, -104 + (i % 2 ? 12 : 0));
+      if (i < 4) g.lineTo(-43 + i * 29, -80);
+    }
+    g.lineTo(58, -66);
+    g.fill();
+    ['#ff9a5a', '#8ff0e0', '#b9a8ff'].forEach((k, i) => { // a jewel from each boss before it
+      g.beginPath();
+      g.arc(-29 + i * 29, -74, 5, 0, TAU);
+      g.fillStyle = k;
+      g.fill();
+    });
+    eyes(g, b, 27, -34, 15, b.open ? '#ffdf6b' : '#8a6a5a', 0.45);
+    g.beginPath(); // the core in its chest
+    g.arc(0, 32, 18, 0, TAU);
+    g.fillStyle = '#1c060c';
+    g.fill();
+    g.beginPath();
+    g.arc(0, 32, 11 + Math.sin(b.t * 5) * 2, 0, TAU);
+    g.fillStyle = b.open ? '#8ff0e0' : '#3b7f86';
+    g.fill();
+  },
   potter(g, b) {
     const spin = b.t * 1.4;
     g.fillStyle = '#5a1a16'; // the wheel it sits on

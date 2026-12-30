@@ -35,10 +35,10 @@ export class Hud {
     text('h-mult', m > 1 ? `×${m}` : '');
     const mode = session.spec.mode;
     text('h-label', {
-      classic: `Stage ${session.label}`, challenge: `Mission ${session.label}`, lab: `Experiment ${session.label}`, daily: 'Daily wall', weekly: 'Competition', event: `Event stage ${session.label}`, secret: 'Hidden stage', duel: `Beat ${fmt(session.spec.score ?? 0)}`,
+      classic: `Stage ${session.label}`, challenge: `Mission ${session.label}`, lab: `Experiment ${session.label}`, daily: 'Daily wall', chaos: `Stage ${sim.boardIndex + 1} of 12`, mystery: 'Daily mystery', weekly: 'Competition', event: `Event stage ${session.label}`, secret: 'Hidden stage', duel: `Beat ${fmt(session.spec.score ?? 0)}`,
       endless: `Row ${sim.stats.depth}`, time: `Wall ${sim.boardIndex + 1}`, boss: session.spec.id === 'gauntlet' ? `Boss ${sim.boardIndex + 1} of 5` : session.label === '?' ? 'Hidden boss' : `Boss ${session.label}`,
     }[mode]);
-    text('h-title', sim.boss ? sim.boss.def.name : session.title);
+    text('h-title', sim.boss ? sim.boss.def.name : sim.room?.name ?? sim.board.twist?.name ?? session.title);
     this.set('prog', Math.round(sim.progress() * 100), v => {
       this.bar.style.transform = `scaleX(${v / 100})`;
       el['h-progress'].setAttribute('aria-valuenow', v);
@@ -52,6 +52,10 @@ export class Hud {
     const o = sim.objective;
     let extra = '';
     let warn = false;
+    if (sim.room) {
+      extra = `Room 0:${String(Math.max(0, Math.ceil(sim.room.t))).padStart(2, '0')}`;
+      warn = sim.room.t <= 5;
+    }
     if (sim.timeLeft !== null) {
       const t = Math.ceil(sim.timeLeft);
       extra = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;

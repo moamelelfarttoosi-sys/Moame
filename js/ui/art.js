@@ -5,6 +5,7 @@ import { POWERUPS } from '../data/powerups.js';
 import { ITEM } from '../data/items.js';
 import { EVENTS } from '../data/events.js';
 import { BOSS_ORDER } from '../game/boss.js';
+import { mysteryFor } from '../data/mysteries.js';
 import { dailyFor } from '../game/session.js';
 import { CELL_W, CELL_H } from '../core/config.js';
 import { Sprites, drawIcon, roundRect } from '../render/sprites.js';
@@ -71,6 +72,8 @@ export function drawPortrait(g, avatar, frame, x, y, size) {
   g.restore();
 }
 
+// Where a district's stages stand on the map, in percent.
+export const SNAKE_AT = [[11, 76], [37, 84], [63, 76], [89, 84], [89, 40], [63, 48], [37, 40], [12, 50]];
 const sheet = new Sprites();
 const ART = {
   // Little dioramas for the mode cards.
@@ -125,6 +128,34 @@ const ART = {
         g.lineTo(125, 64);
         g.lineTo(125 + Math.cos(2.2) * 26, 64 + Math.sin(2.2) * 26);
         g.stroke();
+      },
+      chaos() { // one wall, three ways it could go
+        wall(14, 2, 7, 2);
+        [['#d6402a', 'M'], ['#0f7567', 'S'], ['#5a3a96', 'B']].forEach(([c], i) => {
+          g.save();
+          g.translate(60 + i * 65, 84);
+          g.rotate((i - 1) * 0.12);
+          roundRect(g, -26, -32, 52, 66, 8);
+          g.fillStyle = '#fff1d9';
+          g.fill();
+          roundRect(g, -21, -27, 42, 56, 5);
+          g.fillStyle = c;
+          g.fill();
+          drawIcon(g, ['blast', 'shield', 'split'][i], 14, '#fff1d9');
+          g.restore();
+        });
+      },
+      daily() {
+        wall(30, 8, 6, 4);
+        g.fillStyle = '#451022';
+        g.beginPath();
+        g.arc(125, 66, 30, 0, 7);
+        g.fill();
+        g.fillStyle = '#ffd36b';
+        g.font = '400 40px "Bowlby One", Impact, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('?', 125, 68);
       },
       boss() { g.translate(0, -16); ART.boss(g, 'kiln', w, h + 14); },
       lab() {
@@ -263,6 +294,81 @@ const ART = {
     g.fill();
   },
   // A strip of one world's scenery with an event's own bricks in front.
+  // A district of the town: dim and shut at first, lit window by window as its
+  // stages are cleared, with its boss looming until the last one falls.
+  region(g, id, w, h) {
+    const [world, done, locked] = id.split('/').map(Number);
+    paintScene(g, w, h, world);
+    g.fillStyle = `rgba(14,3,10,${locked ? 0.72 : 0.52 - done * 0.05})`;
+    g.fillRect(0, 0, w, h);
+    const boss = BOSS_ORDER[world];
+    if (done < 8) {
+      g.save();
+      g.translate(w * 0.13, h * 0.24);
+      const s = Math.min(0.62, h / 420);
+      g.scale(s, s);
+      if (locked) g.globalAlpha = 0.45;
+      drawBoss(g, { ...still, id: boss });
+      g.restore();
+    } else { // bunting over the street
+      g.lineWidth = 2;
+      g.strokeStyle = '#fff1d9';
+      for (const [y, sag] of [[0.06, 26], [0.13, 20]]) {
+        g.beginPath();
+        g.moveTo(0, h * y);
+        g.quadraticCurveTo(w / 2, h * y + sag * 2, w, h * y);
+        g.stroke();
+        const n = Math.round(w / 34);
+        for (let i = 1; i < n; i++) {
+          const t = i / n;
+          const by = h * y + 4 * sag * t * (1 - t);
+          g.fillStyle = GLAZES[(i + Math.round(y * 50)) % 6];
+          g.beginPath();
+          g.moveTo(t * w - 8, by);
+          g.lineTo(t * w + 8, by);
+          g.lineTo(t * w, by + 15);
+          g.fill();
+        }
+      }
+    }
+    // The road, paved as far as you have come.
+    const at = SNAKE_AT.map(([x, y]) => [(x / 100) * w, (y / 100) * h]);
+    const road = (n, color, width, dash) => {
+      g.beginPath();
+      at.slice(0, n).forEach(([x, y], i) => {
+        if (!i) g.moveTo(x, y);
+        else if (i === 4) g.bezierCurveTo(at[3][0] + w * 0.07, at[3][1], x + w * 0.07, y, x, y);
+        else g.lineTo(x, y);
+      });
+      g.lineWidth = width;
+      g.lineCap = g.lineJoin = 'round';
+      g.setLineDash(dash);
+      g.strokeStyle = color;
+      g.stroke();
+      g.setLineDash([]);
+    };
+    road(8, 'rgba(28,5,13,.7)', 15, []);
+    road(8, 'rgba(255,241,217,.28)', 3, [2, 11]);
+    if (done) road(Math.min(8, done + 1), '#ffd36b', 7, []);
+    // A lamp by the road for every stage cleared.
+    at.forEach(([x, y], i) => {
+      const lx = x + (i < 4 ? 1 : -1) * w * 0.115;
+      const ly = y + 6;
+      if (lx < 10 || lx > w - 10) return;
+      g.fillStyle = '#1c050d';
+      g.fillRect(lx - 1.5, ly - 30, 3, 30);
+      roundRect(g, lx - 6, ly - 42, 12, 14, 3);
+      g.fill();
+      if (i >= done) return;
+      const glow = g.createRadialGradient(lx, ly - 35, 0, lx, ly - 35, 30);
+      glow.addColorStop(0, 'rgba(255,214,120,.85)');
+      glow.addColorStop(1, 'rgba(255,190,90,0)');
+      g.fillStyle = glow;
+      g.fillRect(lx - 30, ly - 65, 60, 60);
+      g.fillStyle = '#fff0b8';
+      g.fillRect(lx - 3, ly - 39, 6, 8);
+    });
+  },
   banner(g, id, w, h) {
     const e = EVENTS.find(x => x.id === id);
     paintScene(g, w, h, e.world);
@@ -277,7 +383,7 @@ const ART = {
     drawBall(g, sheet, -34 * s, 34 * s, 10 * s, false, ITEM[e.track[1].item]);
   },
   board(g, key, w, h) {
-    const { rows } = dailyFor(key);
+    const { rows } = key.startsWith('mystery:') ? mysteryFor(key.slice(8)) : dailyFor(key);
     const s = Math.min(w / (12 * CELL_W), h / (rows.length * CELL_H));
     g.translate((w - 12 * CELL_W * s) / 2, (h - rows.length * CELL_H * s) / 2);
     g.scale(s, s);

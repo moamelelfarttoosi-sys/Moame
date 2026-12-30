@@ -14,6 +14,9 @@ export function marksOf(stats, before) {
 
 export function adviceFor({ stats: s, won, spec }, life) {
   if (spec.mode === 'classic' && spec.level === 0) return won ? 'Next, learn the Strike: press just as the ball lands.' : 'Stay under the ball first. Aim with the edges once that feels easy.';
+  if (spec.mode === 'mystery' && !s.mystery) return won ? 'The wall is down, but its secret got away. It is still there if you play again.' : 'Forget the wall for a minute and try odd things. There are hints on the Daily page.';
+  if (spec.mode === 'chaos' && !won && s.boards === 2) return 'The Fortress mends one brick at a time. Open one side and keep the ball going in there.';
+  if (spec.mode === 'chaos' && !won && s.boards === 5) return 'The Core only opens once its orbiting conduits are broken. Save Mania for that moment.';
   if (!won && s.livesLost && s.touches < 12) return 'Watch where the ball will land, not where it is. The Slow and Shield drops buy time.';
   if (!life.strikes) return 'Press just as the ball lands to Strike. One hit can clear a whole patch of colour.';
   const hit = timing(s);

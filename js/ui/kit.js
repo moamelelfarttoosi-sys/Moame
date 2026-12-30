@@ -51,13 +51,14 @@ export function sourceOf(item) {
   if (f.level) return `Reach level ${f.level}`;
   if (f.event) return `${EVENTS.find(e => e.id === f.event).name} reward track`;
   if (f.calendar) return 'Day 7 of the reward shelf';
+  if (['fortress', 'core', 'fracture', 'overlord'].includes(f.boss)) return `Defeat ${BOSSES[f.boss].name.replace(/^The /, 'the ')} in a Chaos Run`;
   if (f.boss) return f.boss === 'potter' ? 'Defeat a hidden boss' : `Defeat ${BOSSES[f.boss].name.replace(/^The /, 'the ')}`;
   if (f.secret) return 'Hidden. Look around.';
   return 'Yours from the start';
 }
 
 const NAV = [['home', 'Home', 'home'], ['modes', 'Play', 'play'], ['events', 'Events', 'events'], ['ranks', 'Compete', 'ranks'], ['profile', 'Profile', 'profile']];
-export const TAB_OF = { home: 'home', daily: 'home', modes: 'modes', stages: 'modes', missions: 'modes', bosses: 'modes', lab: 'modes', events: 'events', ranks: 'ranks', duels: 'ranks', records: 'ranks', profile: 'profile', achievements: 'profile', collection: 'profile', stats: 'profile' };
+export const TAB_OF = { home: 'home', daily: 'home', chaos: 'modes', modes: 'modes', stages: 'modes', missions: 'modes', bosses: 'modes', lab: 'modes', events: 'events', ranks: 'ranks', duels: 'ranks', records: 'ranks', profile: 'profile', achievements: 'profile', collection: 'profile', stats: 'profile' };
 
 // The header and main navigation, shared by every menu page.
 export function chrome(d, screen, alerts) {

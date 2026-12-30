@@ -31,10 +31,12 @@ The product vision, checked against what the code does. An interface alone never
 | --- | --- | --- |
 | Boss mode and gauntlet | Done | Five bosses and a hidden one |
 | Environments with their own rule | Partial | Ice, wind, magnets, darkness, gravity, sinking walls. No underwater world or rotating temple |
-| Secrets | Partial | A hidden stage, a hidden boss and secret bricks. No secret rooms inside stages |
-| World progression | Partial | Five worlds in order, shown as a list. No map, and the town does not change |
-| Chaos Run | Not built | |
-| Daily Mystery, Perfect Run, One Ball | Not built | The daily wall and one-life missions are the nearest |
+| Chaos Run | Done | Twelve seeded walls, 21 abilities that stack and combine, saved between stages, shareable as a duel |
+| Run bosses: Fortress, Core, Fracture, Overlord | Done | Each asks for something different |
+| Daily Mystery with hints | Done | Seven rules that rotate. Someone who has met all seven will know what to look for |
+| Secret rooms | Done | One in each district, behind a secret brick |
+| Town map that changes as you play | Done | Lamps, road, light and bunting. Buildings are lit, not rebuilt |
+| Perfect Run, One Ball | Partial | One-life missions only |
 
 ## Stage 3: Player identity
 

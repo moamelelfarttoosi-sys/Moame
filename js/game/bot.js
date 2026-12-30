@@ -11,6 +11,7 @@ export function makeBot(sim, { skill = 1500, wobble = 0, strike = 0 } = {}) {
   let tried = -1;
   let x = W / 2;
   return () => {
+    if (sim.draft) sim.choose(sim.draft[touches % sim.draft.length]);
     if (sim.balls.some(b => b.stuck) || sim.heat >= 100) sim.action();
     let want = W / 2;
     let soon = Infinity;

@@ -1,9 +1,12 @@
 // The hub pages: home, events, competition and profile.
-import { LEVELS } from '../data/levels.js';
+import { LEVELS, WORLDS } from '../data/levels.js';
 import { EVENTS, EVENT_XP } from '../data/events.js';
 import { QUEST_LABEL, QUEST_PAY, ALL_DONE_PAY, CALENDAR } from '../data/quests.js';
 import { ACHIEVEMENTS, CATEGORIES } from '../data/rewards.js';
 import { ITEMS, ITEM, KINDS, SECRETS } from '../data/items.js';
+import { SNAKE_AT } from './art.js';
+import { ROOMS } from '../data/rooms.js';
+import { HIDDEN_STAGE } from '../data/modes.js';
 import { MISSIONS, EXPERIMENTS } from '../data/modes.js';
 import { POWERUPS } from '../data/powerups.js';
 import { BOSS_ORDER, BOSSES } from '../game/boss.js';
@@ -36,7 +39,7 @@ export function heroFor(d, save, today) {
   return finished ? { spec: { mode: 'endless' }, verb: 'Play', name: 'Endless', note: d.stats.bestDepth ? `Best: row ${d.stats.bestDepth}` : 'How long can you hold?' } : stage;
 }
 
-const MODE_STRIP = [['Classic', 'stages', 'classic', 'c0'], ['Endless', null, 'endless', 'c2', { mode: 'endless' }], ['Time attack', null, 'time', 'c1', { mode: 'time' }], ['Challenge', 'missions', 'challenge', 'c3'], ['Boss', 'bosses', 'boss', 'c4'], ['Experimental', 'lab', 'lab', 'c5']];
+const MODE_STRIP = [['Chaos Run', 'chaos', 'chaos', 'c0'], ['Endless', null, 'endless', 'c2', { mode: 'endless' }], ['Time attack', null, 'time', 'c1', { mode: 'time' }], ['Challenge', 'missions', 'challenge', 'c3'], ['Boss', 'bosses', 'boss', 'c4'], ['Experimental', 'lab', 'lab', 'c5']];
 
 const shelf = (save, today) => {
   const { open, at } = save.calendar(today);
@@ -62,7 +65,31 @@ const worth = (c, v) => (v === null ? 'No finish' : c.unit === 'seconds' ? (c.lo
 const RANK_TABS = [['ranks', 'This week'], ['duels', 'Duels'], ['records', 'Your records']];
 const ME_TABS = d => [['profile', 'Overview'], ['achievements', 'Achievements'], ['collection', 'Collection', Object.keys(d.fresh).length], ['stats', 'Statistics']];
 
+// A district on the map. Its picture fills in as its stages are cleared.
+const region = (d, w, i) => {
+  const list = LEVELS.slice(i * 8, i * 8 + 8);
+  const done = list.filter((_, k) => d.stars[i * 8 + k] !== undefined).length;
+  const got = list.reduce((n, _, k) => n + (d.stars[i * 8 + k] ?? 0), 0);
+  const locked = d.unlocked <= i * 8;
+  const at = i * 8 + list.findIndex(L => L.room);
+  const room = ROOMS[LEVELS[at].room];
+  const seen = d.rooms[at] ?? 0;
+  const note = seen === 2 ? `Secret room cleared: ${room.name}` : seen ? `Secret room found: ${room.name}. Clear it for 40 shards` : done === 8 ? 'There is a secret room behind one of these walls' : '';
+  return `<section class="region c${[0, 2, 4, 3, 1][i]}"><header><h3>${w.name}</h3><b>${got} of 24 stars</b><p>${done === 8 ? w.lit : w.dark}</p></header>
+    <div class="land">${artFill('region', `${i}/${done}/${+locked}`)}<ol>${list.map((L, k) => {
+      const n = i * 8 + k;
+      const open = n < d.unlocked;
+      const now = n === d.unlocked - 1 && d.stars[n] === undefined;
+      return `<li style="left:${SNAKE_AT[k][0]}%;top:${SNAKE_AT[k][1]}%"><button ${open ? spec({ mode: 'classic', level: n }) : 'disabled'} class="${now ? 'now' : ''}${d.stars[n] === undefined ? '' : ' won'}${n === at && seen ? ' room' : ''}" aria-label="Stage ${n + 1}, ${L.name}${open ? '' : ', locked'}${n === at && seen ? ', has a secret room' : ''}" title="${L.name}">${open ? `<b>${L.boss ? 'Boss' : n + 1}</b>${stars(d.stars[n] ?? 0)}` : icon('lock')}</button></li>`;
+    }).join('')}</ol></div>${note ? `<p class="door-note">${note}</p>` : ''}</section>`;
+};
+
 export const HUB = {
+  stages(d) {
+    const hidden = d.secrets.kiln ? `<section class="world c5"><header><h3>${HIDDEN_STAGE.name}</h3><p>${HIDDEN_STAGE.about}</p></header><button class="btn go" ${spec({ mode: 'secret', id: 'kiln' })}>${d.done['s-kiln'] ? 'Play again' : 'Light it'}</button></section>` : '';
+    return `<div class="page map">${top('The town', 'modes')}${WORLDS.map((w, i) => region(d, w, i)).join('')}${hidden}</div>`;
+  },
+
   home(d, { save, today }) {
     const h = heroFor(d, save, today);
     const q = save.quests();
@@ -75,7 +102,7 @@ export const HUB = {
       <section class="today panel" aria-label="Today"><header><h3>Today</h3><p>${icon('clock')}New tasks in ${untilMidnight()}</p></header>
         <ul>${q.list.map(x => task(x, `quest:${x.id}`, pay(QUEST_PAY), `<span class="sr">${QUEST_LABEL[x.cat]} task</span>`)).join('')}</ul>
         <div class="bonus">${q.claimed ? `<span class="done">${icon('tick')}All done for today</span>` : `<span>All four: ${pay(ALL_DONE_PAY)}</span>${q.all ? claim('quest:all', 'all four tasks') : `<b>${q.list.filter(x => x.done).length} of 4</b>`}`}</div>
-        <button class="btn teal wide" data-go="daily">${wall ? `Daily wall cleared${d.streak.n > 1 ? `, streak ${d.streak.n}` : ''}` : 'Daily wall'}</button></section>
+        <button class="btn teal wide" data-go="daily">${wall ? `Wall cleared${d.streak.n > 1 ? `, streak ${d.streak.n}` : ''}. ${d.solved[today] ? 'Mystery solved' : 'Try the mystery'}` : 'Daily wall and mystery'}</button></section>
       ${shelf(save, today)}
       ${eventBanner(save, today)}
       <section class="strip" aria-label="Game modes">${MODE_STRIP.map(([name, go, id, c, s]) => `<button class="mini ${c}" ${s ? spec(s) : `data-go="${go}"`}>${art('mode', id, 150, 72)}<b>${name}</b></button>`).join('')}</section>

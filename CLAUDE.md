@@ -18,9 +18,10 @@ docs/ROADMAP.md     checklist against the product vision: what is built, partly 
 fonts/              Bowlby One and Outfit (OFL), served locally
 js/main.js          App: loop, navigation, dialogs, claims, layout, current run
 js/core/            constants, collision primitives, seeded RNG, save data
-js/data/            content: levels, pars, modes, bricks, power-ups, daily tasks, weekly contests, events, items, achievements
+js/data/            content: levels, secret rooms, pars, modes, run abilities, mysteries, bricks, power-ups, daily tasks, weekly contests, events, items, achievements
 js/game/sim.js      the simulation (no DOM, audio or clock access)
 js/game/boss.js     boss definitions and attacks
+js/game/chaos.js    Chaos Run: stages, offers and the saved run
 js/game/session.js  mode spec -> Sim config; finished Sim -> result
 js/game/bot.js      automatic player: weekly rivals and tests
 js/meta/            dates, levels, progress rules and claims, results advice, duel codes, weekly rivals

@@ -242,7 +242,16 @@ export class Renderer {
       case 'beam': this.kick(8); this.light(e.x, H / 2, 420, 0.5); break;
       case 'lose': this.kick(11); break;
       case 'breach': this.kick(16); this.say('Breached', '#ff8a6a', 72); break;
-      case 'board': this.say(sim.boss ? sim.boss.def.name : `Wall ${e.n}`, '#fff1d9', 60); break;
+      case 'board': this.say(sim.boss ? sim.boss.def.name : sim.board.twist?.name ?? `Wall ${e.n}`, '#fff1d9', 60); break;
+      case 'door': fx.ring(e.x, e.y, 90, '#ffd36b', 0.8, 8); fx.text(e.x, e.y - 40, 'A way in', '#ffd36b', 28, 1.8); this.light(e.x, e.y, 260, 1); break;
+      case 'room': fx.clear(); this.trails.clear(); this.flash = 0.5; this.say(e.name, '#ffd36b', 58); break;
+      case 'roomEnd': fx.clear(); this.trails.clear(); this.say(e.cleared ? 'Room cleared' : 'Back outside', e.cleared ? '#ffd36b' : '#fff1d9', 58); break;
+      case 'solved': fx.ring(e.x, e.y, 420, '#8ff0e0', 0.9, 12); fx.sparks(e.x, e.y, '#8ff0e0', 40, 520); this.say('That’s it!', '#8ff0e0', 64); break;
+      case 'mirror': fx.bolt(e.x, e.y, e.x2, e.y2, '#d8fbff', 0.22); break;
+      case 'guardDown': this.say('Open!', '#8ff0e0', 56); fx.ring(e.x, e.y, 220, '#8ff0e0', 0.6, 10); break;
+      case 'guardUp': fx.ring(e.x, e.y, 130, '#ff8a6a', 0.5, 8); break;
+      case 'surge': fx.ring(e.x, e.y, 520, '#ffe14a', 0.7, 6); this.kick(4); break;
+      case 'shift': fx.ring(e.x, e.y, 300, '#b9a8ff', 0.6, 10); this.kick(8); break;
       default:
     }
   }
@@ -356,6 +365,13 @@ export class Renderer {
         continue;
       }
       g.drawImage(img, b.x - (w * k) / 2, b.y - (h * k) / 2, w * k, h * k);
+      if (b.keystone && sim.clock % 2.6 < 0.5) { // a glint, for those who look
+        const f = Math.sin(((sim.clock % 2.6) / 0.5) * Math.PI);
+        g.fillStyle = `rgba(255,255,255,${0.9 * f})`;
+        g.beginPath();
+        for (let i = 0; i < 8; i++) g.lineTo(b.x + 14 + Math.cos((i * Math.PI) / 4) * (i % 2 ? 2 : 11 * f), b.y - 5 + Math.sin((i * Math.PI) / 4) * (i % 2 ? 2 : 11 * f));
+        g.fill();
+      }
       if (b.gilt) {
         roundRect(g, b.x - w / 2 + 1, b.y - h / 2 + 1, w - 2, h - 5, 5);
         g.fillStyle = `rgba(255,205,70,${0.38 + 0.12 * Math.sin(this.t * 5 + b.x * 0.05)})`;
@@ -481,6 +497,26 @@ export class Renderer {
         g.arc(e.x, e.y, r * 0.38, 0, TAU);
         g.fillStyle = e.hitT < 0.15 ? '#ffd36b' : '#e5482d';
         g.fill();
+      } else if (e.k === 'door') {
+        const s = Math.min(1, e.t * 2.5);
+        g.drawImage(this.sprites.glow('#ffb347'), e.x - 70 * s, e.y - 70 * s, 140 * s, 140 * s);
+        g.save();
+        g.translate(e.x, e.y + 14);
+        g.scale(s, s);
+        for (const [d, c] of [[7, '#7c3a1c'], [0, '#ffd98a']]) { // an oven mouth with a brick arch
+          g.beginPath();
+          g.moveTo(-20 - d, 14);
+          g.lineTo(-20 - d, -14);
+          g.arc(0, -14, 20 + d, Math.PI, 0);
+          g.lineTo(20 + d, 14);
+          g.fillStyle = c;
+          g.fill();
+        }
+        g.fillStyle = `rgba(255,120,40,${0.35 + 0.2 * Math.sin(this.t * 6)})`;
+        g.beginPath();
+        g.arc(0, 4, 13, 0, TAU);
+        g.fill();
+        g.restore();
       } else if (e.k === 'portal') {
         for (const [x, y, dir] of [[e.x, e.y, 1], [e.x2, e.y2, -1]]) {
           g.drawImage(this.sprites.glow('#8d7be0'), x - 52, y - 52, 104, 104);

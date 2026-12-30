@@ -1,6 +1,6 @@
 // Boss encounters. Each definition lists its phases; a phase runs a set of
 // attacks on independent timers. Phase changes happen at even fractions of hp.
-import { W, CELL_W, COMBO_TIME } from '../core/config.js';
+import { W, CELL_W } from '../core/config.js';
 import { clamp, circleBox, circleCircle, bounce } from '../core/physics.js';
 
 const TAU = Math.PI * 2;
@@ -46,6 +46,39 @@ export const BOSSES = {
       { sway: [220, 4.4], attacks: { beam: 4, rubble: 3.2 } },
     ],
   },
+  // The four below belong to the Chaos Run.
+  fortress: { // stands still behind its walls and keeps mending them
+    name: 'The Fortress', hp: 8, shape: 'box', w: 190, h: 72, y: 210, still: true, world: 0, pts: 4000,
+    phases: [
+      { sway: [0, 9], attacks: { mend: 5.4, rubble: 10 } },
+      { sway: [0, 9], attacks: { mend: 4.2, rubble: 7.5 } },
+    ],
+  },
+  core: { // closed until its conduits are broken, then open for a few seconds
+    name: 'The Core', hp: 10, shape: 'circle', r: 56, y: 220, world: 2, pts: 5000,
+    phases: [
+      { sway: [60, 9], orbit: ['energy', 3, 116, 0.9], guard: 11, attacks: { surge: 9 } },
+      { sway: [90, 9], orbit: ['energy', 3, 122, -1.1], guard: 11, attacks: { surge: 8 } },
+      { sway: [120, 8], orbit: ['energy', 4, 124, 1.2], guard: 10, attacks: { surge: 7, bolt: 7 } },
+    ],
+  },
+  fracture: { // breaks the room apart and puts it back differently
+    name: 'The Fracture', hp: 15, shape: 'circle', r: 58, y: 210, world: 3, pts: 6000,
+    phases: [
+      { sway: [0, 9], spots: true, attacks: { shift: 7, lay: 6 } },
+      { sway: [0, 9], spots: true, orbit: ['stone', 4, 124, 1.2], attacks: { shift: 6, shards: 4.5 } },
+      { sway: [0, 9], spots: true, attacks: { shift: 4.6, lay: 6, bolt: 4.4 } },
+    ],
+  },
+  overlord: { // a turn of everything before it
+    name: 'The Overlord', hp: 26, shape: 'box', w: 210, h: 116, y: 195, world: 4, pts: 12000,
+    phases: [
+      { sway: [120, 8], orbit: ['iron', 6, 166, 0.8], attacks: { rubble: 3.6 } },
+      { sway: [80, 8], orbit: ['energy', 4, 160, -1.1], guard: 11, attacks: { surge: 7, bolt: 6 } },
+      { sway: [0, 9], spots: true, attacks: { shift: 6, shards: 4 } },
+      { sway: [200, 5], orbit: ['heart', 2, 164, 1], attacks: { beam: 4.4, lay: 6 } },
+    ],
+  },
   potter: {
     name: 'The First Potter', hp: 30, shape: 'circle', r: 70, y: 220, world: 0, pts: 15000, secret: true,
     phases: [
@@ -76,6 +109,9 @@ class Boss {
     this.hits = 0;
     this.dyingT = 0;
     this.gone = false;
+    this.spot = W / 2;
+    this.shiftT = 0;
+    this.guardT = 0; // time left before a broken guard returns
     this.open = true;
     this.look = 0;
     this.enter(0);
@@ -90,13 +126,19 @@ class Boss {
     this.swayT = 0;
     this.fromX = this.x;
     for (const b of this.sim.bricks) if (b.orbit && b.alive) this.sim.breakBrick(b, 'phase');
+    this.open = !p.guard;
+    this.guardT = p.guard ?? 0;
+    this.ring(p);
+    if (n > 0) this.sim.emit('bossPhase', { x: this.x, y: this.y, n });
+  }
+
+  ring(p) {
     if (p.orbit) {
       const [type, count, R, speed] = p.orbit;
       for (let i = 0; i < count; i++) {
         this.sim.addBrick(type, this.x, this.y, { minion: true, orbit: { boss: true, cx: this.x, cy: this.y, R, a: (i / count) * TAU, speed } });
       }
     }
-    if (n > 0) this.sim.emit('bossPhase', { x: this.x, y: this.y, n });
   }
 
   update(dt, active) {
@@ -111,9 +153,11 @@ class Boss {
     const p = this.def.phases[this.phase];
     this.swayT += dt;
     this.look = clamp((this.sim.paddle.x - this.x) / 300, -1, 1);
-    const goal = W / 2 + Math.sin((this.swayT / p.sway[1]) * TAU) * p.sway[0];
+    const goal = p.spots ? this.spot : W / 2 + Math.sin((this.swayT / p.sway[1]) * TAU) * p.sway[0];
     this.x += (goal - this.x) * Math.min(1, dt * 3);
-    this.y = this.def.y + Math.sin(this.t * 1.3) * 8;
+    this.y = this.def.y + (this.def.still ? 0 : Math.sin(this.t * 1.3) * 8);
+    if (p.guard) this.updateGuard(dt, p);
+    if (this.shiftT > 0 && (this.shiftT -= dt) <= 0) this.rearrange();
     if (this.def.eye) this.open = this.blinkT <= 0 && this.t % 5.6 < 4.3;
     this.blinkT = Math.max(0, this.blinkT - dt);
     if (this.gustT > 0 && (this.gustT -= dt) <= 0) this.gust = 0;
@@ -126,7 +170,57 @@ class Boss {
     }
   }
 
+  // The guard drops when the last conduit breaks, and comes back after a while.
+  updateGuard(dt, p) {
+    const up = this.sim.bricks.some(b => b.alive && b.orbit);
+    if (up === this.open) {
+      this.open = !up;
+      if (this.open) {
+        this.guardT = p.guard;
+        this.sim.emit('guardDown', { x: this.x, y: this.y });
+      }
+    }
+    if (this.open && (this.guardT -= dt) <= 0) {
+      this.ring(p);
+      this.open = false;
+      this.sim.emit('guardUp', { x: this.x, y: this.y });
+    }
+  }
+
   // ---- Attacks ----
+  mend() {
+    const { sim } = this;
+    const gone = sim.bricks.filter(b => !b.alive && !b.orbit && !b.minion && b.r >= 0
+      && !sim.balls.some(o => circleBox(o.x, o.y, o.r + 6, b.x, b.y0, b.w / 2, b.h / 2)));
+    if (!gone.length) return;
+    const b = sim.rng.pick(gone);
+    Object.assign(b, { alive: true, hp: b.max, again: true, bornT: 0, hitT: 9, ghost: false, falling: null, y: b.y0, anchor: 'top' });
+    sim.remaining++;
+    sim.emit('regrow', { x: b.x, y: b.y, fx: this.x, fy: this.y });
+  }
+
+  // Every rotor spins up for a while and throws sparks.
+  surge() {
+    const { sim } = this;
+    for (const e of sim.ents) if (e.k === 'rotor') e.boost = 2.6;
+    for (const e of sim.ents.filter(o => o.k === 'rotor')) sim.shoot(e.x, e.y + 20, 0, 170, 'bolt');
+    if (!sim.ents.some(e => e.k === 'rotor')) sim.shoot(this.x, this.y + this.reach, 0, 190, 'bolt');
+    sim.emit('surge', { x: this.x, y: this.y });
+  }
+
+  shift() {
+    this.shiftT = 0.9; // long enough to see it coming
+    this.sim.emit('beamWarn', {});
+  }
+
+  rearrange() {
+    const { sim } = this;
+    this.spot = sim.rng.pick([170, 360, 550].filter(x => Math.abs(x - this.spot) > 60));
+    const [x, y, x2, y2] = sim.rng.pick([[90, 620, 630, 330], [630, 620, 90, 330], [360, 640, 60, 200], [360, 640, 660, 200]]);
+    sim.ents = [...sim.ents.filter(e => e.k !== 'portal'), { k: 'portal', x, y, x2, y2, x0: x, y0: y, r: 26, a: 0, t: 0, hitT: 9 }];
+    sim.emit('shift', { x: this.x, y: this.y });
+  }
+
   lay() {
     const { sim } = this;
     if (sim.bricks.filter(b => b.alive && b.minion && !b.orbit).length > 9) return;
@@ -214,7 +308,7 @@ class Boss {
     this.hp -= n;
     this.hitT = 0;
     sim.sinceBreak = 0;
-    sim.comboT = COMBO_TIME;
+    sim.comboT = sim.comboTime;
     sim.combo++;
     sim.stats.maxCombo = Math.max(sim.stats.maxCombo, sim.combo);
     sim.addHeat(4 * n);

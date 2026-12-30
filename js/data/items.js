@@ -59,6 +59,10 @@ export const ITEMS = [
   it('avatar', 'v-star', 'Lodestar', 'rare', { boss: 'lodestar' }, { bg: '#2c0f33', art: 'boss:lodestar' }),
   it('avatar', 'v-watch', 'The Nightwatch', 'epic', { boss: 'watch' }, { bg: '#16264f', art: 'boss:watch' }),
   it('avatar', 'v-kiln', 'The Kilnmaster', 'epic', { boss: 'kiln' }, { bg: '#8a5406', art: 'boss:kiln' }),
+  it('avatar', 'v-fort', 'The Fortress', 'rare', { boss: 'fortress' }, { bg: '#3d2a24', art: 'boss:fortress' }),
+  it('avatar', 'v-core', 'The Core', 'rare', { boss: 'core' }, { bg: '#0d3a45', art: 'boss:core' }),
+  it('avatar', 'v-frac', 'The Fracture', 'epic', { boss: 'fracture' }, { bg: '#241a4d', art: 'boss:fracture' }),
+  it('avatar', 'v-over', 'The Overlord', 'legend', { boss: 'overlord' }, { bg: '#2e060a', art: 'boss:overlord' }),
   it('avatar', 'v-potter', 'The First Potter', 'legend', { boss: 'potter' }, { bg: '#1c050d', art: 'boss:potter' }),
 
   it('frame', 'f-plain', 'Bisque', 'common', start, { c: ['#c98b6a', '#8a4a32'] }),
@@ -82,6 +86,8 @@ export const ITEMS = [
   it('title', 'n-hunt', 'Relic hunter', 'epic', ev('hunt')),
   it('title', 'n-cosmic', 'Stargazer', 'epic', ev('cosmic')),
   it('title', 'n-cup', 'Champion', 'epic', ev('cup')),
+  it('title', 'n-chaos', 'Overthrower', 'legend', { boss: 'overlord' }),
+  it('title', 'n-door', 'Opener of doors', 'epic', { secret: 'rooms' }),
   it('title', 'n-keeper', 'Keeper of the old kiln', 'legend', { secret: 'kiln' }),
 ];
 export const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
@@ -91,6 +97,7 @@ export const DEFAULT_LOOK = { paddle: 'cream', trail: 'ember', effect: 'e-shards
 export const SECRETS = [
   { id: 'kiln', name: 'The old kiln', hint: 'The name on the front door is a game too. Keep it going.', about: 'You kept the title ball in the air ten times. A hidden stage is open in Stages.', item: 'n-keeper' },
   { id: 'potter', name: 'The First Potter', hint: 'Some bricks cannot be seen. Find eight.', about: 'You found eight secret bricks. Someone is waiting under Boss.' },
+  { id: 'rooms', name: 'Behind the bricks', hint: 'Some secret bricks hide a door. There are five.', about: 'You cleared all five secret rooms.', item: 'n-door' },
   { id: 'lucky', name: 'Lucky sevens', hint: 'A certain score, to the last three digits.', about: 'You finished a run on a score ending in 770 or 777.', item: 'f-lucky' },
   { id: 'code', name: 'Ghost light', hint: 'An old arcade ritual, done at the front door.', about: 'Up, up, down, down, left, right, left, right.', item: 't-ghost' },
 ];

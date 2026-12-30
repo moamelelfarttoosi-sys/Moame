@@ -10,7 +10,9 @@ import { EVENTS } from '../data/events.js';
 import { CONTESTS } from '../data/weekly.js';
 import { weekIndex, mod } from '../meta/dates.js';
 import { makeBoard } from '../data/procgen.js';
+import { mysteryFor } from '../data/mysteries.js';
 import { makeRng, hashString } from '../core/rng.js';
+import { stageOf, offerOf, readRun, RUN_LENGTH, START_LIVES } from './chaos.js';
 
 export function dailyFor(key) {
   const rng = makeRng(hashString(`brickmania:${key}`));
@@ -121,6 +123,22 @@ const BUILD = {
     }[c.id]();
     return { ...base, cfg };
   },
+  chaos({ seed = randomSeed(), run }) {
+    const resume = run ? readRun(run) : null;
+    if (resume) seed = resume.seed;
+    const first = resume ? stageOf(seed, resume.n - 1) : null;
+    return {
+      title: 'Chaos Run', sub: `Stage 1 of ${RUN_LENGTH}`, label: 'Stage', world: first?.act ?? 0, tip: 'Clear a stage, choose an ability, and see how far it goes.',
+      cfg: { seed, board: resume ? { rows: [] } : stageOf(seed, 0), lives: START_LIVES, speed: 440, resume, run: { offer: (n, held) => offerOf(seed, n, held) }, nextBoard: n => stageOf(seed, n) },
+    };
+  },
+  mystery({ key }) {
+    const m = mysteryFor(key);
+    return {
+      title: 'Daily Mystery', sub: 'One rule is not written down', label: 'Day', world: m.world, tip: 'Something here is not as it seems. Play around until it gives itself away.',
+      cfg: { board: { rows: m.rows }, mystery: m.id, lives: 4, speed: 450, seed: m.seed },
+    };
+  },
   secret() {
     const s = HIDDEN_STAGE;
     return { title: s.name, sub: 'Hidden stage', label: '?', world: s.world, tip: s.tip, par: parFor(s), cfg: { board: s, lives: 3, speed: 480, seed: 77 } };
@@ -162,6 +180,10 @@ export function resultOf(session) {
     goals = [['Clear 1 wall', s.boards >= 1], ['Clear 3 walls', s.boards >= 3], ['Clear 6 walls', s.boards >= 6]];
   } else if (spec.mode === 'endless') {
     goals = [['Reach row 10', s.depth >= 10], ['Reach row 30', s.depth >= 30], ['Reach row 60', s.depth >= 60]];
+  } else if (spec.mode === 'chaos') {
+    goals = [['Defeat the Fortress', s.boards >= 3], ['Defeat the Fracture', s.boards >= 9], ['Defeat the Overlord', won]];
+  } else if (spec.mode === 'mystery') {
+    goals = [['Clear the wall', won], ['Find the secret', !!s.mystery], ['Find it without a hint', !!s.mystery && !session.hints]];
   } else {
     goals = [
       [sim.boss ? 'Defeat the boss' : spec.mode === 'challenge' ? 'Complete the mission' : 'Clear the wall', won],
@@ -169,12 +191,12 @@ export function resultOf(session) {
       par ? [`Score ${par.toLocaleString('en')}`, won && score >= par] : ['Trigger Mania', won && s.manias > 0],
     ];
   }
-  return { spec, seed: session.cfg.seed, duel, won, score, bonus, goals, stars: goals.filter(g => g[1]).length, stats: s, time: sim.time, reason: sim.failReason };
+  return { spec, seed: session.cfg.seed, duel, won, score, bonus, goals, stars: goals.filter(g => g[1]).length, stats: s, time: sim.time, reason: sim.failReason, mystery: sim.mystery?.id, hints: session.hints ?? 0, perks: sim.perks };
 }
 
 export const bestKey = spec =>
   ({ classic: `c${spec.level}`, endless: 'endless', time: 'time', challenge: `m-${spec.id}`, boss: `b-${spec.id}`, lab: `x-${spec.id}`, daily: `d-${spec.key}`,
-    event: `e-${spec.id}-${spec.stage}`, weekly: `w-${spec.week}`, secret: `s-${spec.id}`, duel: 'duel' })[spec.mode];
+    event: `e-${spec.id}-${spec.stage}`, weekly: `w-${spec.week}`, secret: `s-${spec.id}`, chaos: 'chaos', mystery: `y-${spec.key}`, duel: 'duel' })[spec.mode];
 
 export function nextSpec(spec) {
   const after = (list, id) => list[list.indexOf(id) + 1];

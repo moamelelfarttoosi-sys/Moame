@@ -8,7 +8,9 @@ import { QUESTS, QUEST_PAY, ALL_DONE_PAY, CALENDAR } from '../data/quests.js';
 import { EVENTS, EVENT_WEEKS, EVENT_XP } from '../data/events.js';
 import { ITEMS, ITEM, SECRETS } from '../data/items.js';
 import { BOTS, TIERS } from '../data/weekly.js';
-import { BOSS_ORDER } from '../game/boss.js';
+import { BOSS_ORDER, BOSSES } from '../game/boss.js';
+import { RUN_BOSSES, packRun, readRun } from '../game/chaos.js';
+import { ROOMS } from '../data/rooms.js';
 import { bestKey, contestOf } from '../game/session.js';
 import { makeRng, hashString } from '../core/rng.js';
 import { addDays, daysBetween, weekIndex, weekStart, mod } from './dates.js';
@@ -298,6 +300,21 @@ export class Progress extends Save {
   }
 
   // ---- Runs ----
+  // A Chaos Run is kept from each choice until it ends, so closing the page
+  // costs at most the stage being played.
+  keepRun(run) {
+    this.data.run = run ? packRun(run) : '';
+    this.write();
+  }
+
+  get run() { return this.data.run ? readRun(this.data.run) : null; }
+
+  takeHint(day) {
+    const { hints } = this.data;
+    hints[day] = Math.min(3, (hints[day] ?? 0) + 1);
+    this.write();
+  }
+
   abandon(spec) {
     const { quits } = this.data.tele;
     quits[spec.mode] = (quits[spec.mode] ?? 0) + 1;
@@ -331,6 +348,10 @@ export class Progress extends Save {
     for (const [k] of MARKS) t[k] = Math.max(t[k], s[k]);
     t.bestScore = Math.max(t.bestScore, result.score);
     if (spec.mode === 'endless') t.bestDepth = Math.max(t.bestDepth, s.depth);
+    if (spec.mode === 'chaos') {
+      t.bestStage = Math.max(t.bestStage, Math.min(12, s.boards + 1));
+      t.chaosWins += +result.won;
+    }
     if (spec.mode === 'time') t.bestBoards = Math.max(t.bestBoards, s.boards);
     for (const k of new Set([spec.mode, key.startsWith('c') ? key : spec.mode])) {
       const add = (o, n) => { o[k] = (o[k] ?? 0) + n; };
@@ -349,7 +370,7 @@ export class Progress extends Save {
     advance(d.quests.p, before, facts);
     const quests = this.quests().list.filter((q, i) => q.v > before[i].v);
 
-    const counts = (result.won || spec.mode === 'endless') && spec.mode !== 'weekly' && spec.mode !== 'duel';
+    const counts = (result.won || spec.mode === 'endless' || spec.mode === 'chaos') && spec.mode !== 'weekly' && spec.mode !== 'duel';
     if (counts && result.score > prevBest) d.best[key] = result.score;
     let event = null;
     if (result.won) {
@@ -364,7 +385,9 @@ export class Progress extends Save {
         const { boss } = LEVELS[spec.level];
         if (boss) d.bosses[boss] = 1;
         if (first) this.note(`Cleared stage ${spec.level + 1}, ${LEVELS[spec.level].name}`);
-      } else if (first && spec.mode === 'challenge') pay(25, 'Mission complete');
+      } else if (first && spec.mode === 'chaos') pay(100, 'First Chaos Run finished');
+      else if (first && spec.mode === 'mystery') pay(20, 'Mystery wall cleared');
+      else if (first && spec.mode === 'challenge') pay(25, 'Mission complete');
       else if (first && spec.mode === 'lab') pay(25, 'Experiment complete');
       else if (first && spec.mode === 'boss') pay(30, 'Boss defeated');
       else if (first && spec.mode === 'secret') pay(100, 'Hidden stage cleared');
@@ -375,6 +398,36 @@ export class Progress extends Save {
         pay(20 + Math.min(7, d.streak.n) * 5, `Daily wall, streak of ${d.streak.n}`);
       }
       if (spec.mode === 'boss') d.bosses[spec.id] = 1;
+    }
+    // These count even when the run is lost afterwards.
+    if (spec.mode === 'chaos') {
+      d.run = '';
+      for (const id of RUN_BOSSES.slice(0, Math.floor(s.boards / 3))) {
+        if (d.bosses[id]) continue;
+        d.bosses[id] = 1;
+        pay(30, `Defeated ${BOSSES[id].name.replace(/^The/, 'the')}`);
+        this.note(`Defeated ${BOSSES[id].name}`);
+      }
+    }
+    if (spec.mode === 'mystery' && s.mystery && !d.solved[spec.key]) {
+      d.solved[spec.key] = 1;
+      t.mysteries++;
+      pay(30, 'Mystery solved');
+    }
+    const secrets = [];
+    const found = id => { if (!d.secrets[id]) { d.secrets[id] = 1; const x = SECRETS.find(y => y.id === id); secrets.push(x); this.note(`Discovered: ${x.name}`); } };
+    if (spec.mode === 'classic' && s.rooms) {
+      const { name } = ROOMS[LEVELS[spec.level].room];
+      const now = s.roomClears ? 2 : 1;
+      if (now > (d.rooms[spec.level] ?? 0)) {
+        if (now === 2) {
+          t.roomClears++;
+          pay(40, `Secret room: ${name}`);
+        }
+        d.rooms[spec.level] = now;
+        this.note(`${now === 2 ? 'Cleared' : 'Found'} a secret room, ${name}`);
+      }
+      if (Object.values(d.rooms).filter(v => v === 2).length === Object.keys(ROOMS).length) found('rooms');
     }
     if (spec.mode === 'event') {
       const ev = d.events[spec.id];
@@ -405,8 +458,6 @@ export class Progress extends Save {
       t.duels++;
       this.note(`Won a duel with ${result.duel.name}`);
     }
-    const secrets = [];
-    const found = id => { if (!d.secrets[id]) { d.secrets[id] = 1; const x = SECRETS.find(y => y.id === id); secrets.push(x); this.note(`Discovered: ${x.name}`); } };
     if (t.secrets >= 8) found('potter');
     if (['770', '777'].includes(String(result.score).slice(-3))) found('lucky');
 

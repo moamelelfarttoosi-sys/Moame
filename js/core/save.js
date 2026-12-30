@@ -23,11 +23,15 @@ export const defaults = () => ({
   bosses: {},
   stats: {
     runs: 0, time: 0, bricks: 0, touches: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0, explosions: 0, hoops: 0, secrets: 0,
-    crits: 0, relics: 0, strikes: 0, swings: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0, maxCombo: 0, bestScore: 0, bestDepth: 0, bestBoards: 0, dailies: 0, quests: 0, weeks: 0, weekWins: 0, duels: 0, eventWins: 0,
+    crits: 0, relics: 0, strikes: 0, swings: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0, maxCombo: 0, bestScore: 0, bestDepth: 0, bestBoards: 0, bestStage: 0, chaosWins: 0, roomClears: 0, mysteries: 0, dailies: 0, quests: 0, weeks: 0, weekWins: 0, duels: 0, eventWins: 0,
   },
   owned: { ...starters },
   fresh: {}, // owned but not yet looked at
   look: { ...DEFAULT_LOOK },
+  run: '', // a Chaos Run waiting between stages, see js/game/chaos.js
+  rooms: {}, // level index -> 1 once found, 2 once cleared
+  hints: {}, // day -> hints taken for its mystery
+  solved: {}, // day -> 1 once its mystery was found out
   got: {}, // achievements
   secrets: {},
   streak: { last: '', n: 0 },

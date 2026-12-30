@@ -11,11 +11,14 @@ import { makeRng } from '../core/rng.js';
 import { BRICKS, parseCode, expandRow } from '../data/bricks.js';
 import { POWERUPS, OPPOSITE, rollPowerup } from '../data/powerups.js';
 import { makeRow } from '../data/procgen.js';
+import { ROOMS, ROOM_TIME } from '../data/rooms.js';
+import { PERKS } from '../data/perks.js';
 import { createBoss } from './boss.js';
 
 const TAU = Math.PI * 2;
 // Bricks that hang on their own: they hold nothing up and never fall.
 const FREE = new Set(['slider', 'hidden', 'porcelain']);
+const BY_HAND = new Set(['ball', 'laser', 'strike']); // anything else is one brick breaking another
 let nextId = 1;
 
 export class Sim {
@@ -47,10 +50,15 @@ export class Sim {
       bricks: 0, touches: 0, maxCombo: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0,
       explosions: 0, hoops: 0, secrets: 0, boards: 0, depth: 0,
       pures: 0, crits: 0, specials: 0, ices: 0, arcs: 0, relics: 0, portals: 0, kinds: {},
-      swings: 0, strikes: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0,
+      swings: 0, strikes: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0, rooms: 0, roomClears: 0, mystery: 0,
     };
 
-    const pw = PADDLE_W * (this.mods.paddle ?? 1);
+    this.perks = { ...cfg.perks }; // abilities held in a Chaos Run
+    this.draft = null; // abilities on offer between stages; play waits for choose()
+    this.room = null; // the secret room being played, with the wall it interrupted
+    this.hits = 0;
+    this.mystery = cfg.mystery ? { id: cfg.mystery, solved: false, n: 0, t: 0 } : null;
+    const pw = this.paddleWidth();
     this.paddle = { x: W / 2, vx: 0, w: pw, baseW: pw, h: PADDLE_H, cracks: 0, healT: 0, hurtT: 0, chillT: 0, hitT: 9, swingT: 0, whiffT: 0 };
     this.flight = 0; // bricks broken since a ball last left the paddle
     this.chain = { n: 0, t: 0, x: 0, y: 0 }; // bricks broken by other bricks, in one burst
@@ -76,8 +84,22 @@ export class Sim {
     this.tideT = 6;
     this.boardIndex = 0;
     this.loadBoard(cfg.board);
-    this.serve();
+    if (cfg.resume) this.resumeRun(cfg.resume);
+    else this.serve();
   }
+
+  perk(id) {
+    return this.perks[id] ?? 0;
+  }
+
+  paddleWidth() {
+    return PADDLE_W * (this.mods.paddle ?? 1) * (1 + 0.18 * this.perk('broad'));
+  }
+
+  get swingTime() { return SWING * (1 + 0.4 * this.perk('quick')); }
+  get sweetSpot() { return PERFECT * (1 + 0.5 * this.perk('sweet')); }
+  get comboTime() { return COMBO_TIME + 1.5 * this.perk('burn'); }
+  get maniaTime() { return MANIA_TIME + 2.5 * this.perk('mania'); }
 
   emit(t, data) {
     if (this.events.length < 600) this.events.push({ t, ...data });
@@ -87,6 +109,7 @@ export class Sim {
 
   loadBoard(board) {
     this.board = board;
+    if (this.cfg.run) this.mods = { ...this.cfg.mods, ...board.mods }; // each stage of a run has its own rules
     this.bricks = [];
     this.scrollY = 0;
     this.queue = [];
@@ -106,6 +129,7 @@ export class Sim {
     this.glass.length = 0;
     this.unsettled = false;
     if (!this.cfg.endless) this.findAnchors();
+    if (this.mystery) this.setMystery();
     if (this.cfg.endless) this.fillEndless();
     this.total = this.bricks.filter(b => b.need).length;
     this.remaining = this.total;
@@ -189,7 +213,7 @@ export class Sim {
     }
     const swung = this.swing();
     if (this.heat >= 100 && this.mania <= 0) {
-      this.mania = MANIA_TIME;
+      this.mania = this.maniaTime;
       this.stats.manias++;
       this.emit('mania', { x: this.paddle.x, y: PADDLE_Y });
       return true;
@@ -203,33 +227,39 @@ export class Sim {
     const p = this.paddle;
     if (p.whiffT > 0 || p.swingT > 0) return false;
     this.stats.swings++;
-    const late = this.balls.filter(b => !b.stuck && !b.echo && !b.charge && b.landT < LATE);
+    const late = this.balls.filter(b => !b.stuck && !b.echo && b.landT < LATE && !b.struck);
     if (late.length) {
       for (const b of late) this.strike(b, b.landOff);
       return true;
     }
-    p.swingT = SWING;
+    p.swingT = this.swingTime;
     this.emit('swing', { x: p.x, y: PADDLE_Y });
     return true;
   }
 
   strike(b, off) {
     const p = this.paddle;
-    const perfect = Math.abs(off) < PERFECT;
+    const perfect = Math.abs(off) < this.sweetSpot;
     b.charge = perfect ? 2 : 1;
+    b.struck = true;
     p.swingT = 0;
     this.stats.strikes++;
-    this.comboT = COMBO_TIME; // a Strike keeps the combo alive across the empty air
+    this.comboT = this.comboTime; // a Strike keeps the combo alive across the empty air
     this.addHeat(perfect ? 6 : 3);
     this.emit('struck', { x: b.x, y: b.y, perfect });
     this.home(b);
+    this.clue('strike', b);
     if (!perfect) return;
     this.stats.perfects++;
-    if (this.mods.twin || this.balls.length >= MAX_BALLS) return;
+    if (this.mods.twin) return;
     // The echo leaves from the opposite side of the field and lasts one flight.
-    const echo = this.addBall({ ...b, id: nextId++, x: clamp(W - b.x, b.r, W - b.r), vx: -b.vx, spin: -b.spin, charge: 1, crit: false, echo: true, landT: 9 });
-    if (Math.abs(b.x - W / 2) < 70) this.turn(echo, b.x < W / 2 ? 0.45 : -0.45);
-    this.emit('echo', { x: echo.x, y: echo.y });
+    for (let i = 0; i <= this.perk('echo') && this.balls.length < MAX_BALLS; i++) {
+      const echo = this.addBall({ ...b, id: nextId++, x: clamp(W - b.x, b.r, W - b.r), vx: -b.vx, spin: -b.spin, charge: 1, crit: false, echo: true, landT: 9 });
+      if (Math.abs(b.x - W / 2) < 70) this.turn(echo, b.x < W / 2 ? 0.45 : -0.45);
+      if (i) this.turn(echo, i % 2 ? 0.4 : -0.4);
+      this.steepen(echo);
+      this.emit('echo', { x: echo.x, y: echo.y });
+    }
   }
 
   release(b, angle = null) {
@@ -251,12 +281,13 @@ export class Sim {
     return b;
   }
 
-  serve() {
+  serve(spare = 0) {
     this.rally = 0;
-    const n = this.mods.swarm ?? 1;
+    const n = this.mods.swarm ?? 1 + spare;
     for (let i = 0; i < n; i++) {
       const offset = n === 1 ? this.paddle.w * 0.12 : (i / (n - 1) - 0.5) * this.paddle.w * 0.9;
-      this.addBall({ stuck: true, small: n > 1, r: n > 1 ? 6 : BALL_R, offset });
+      const small = !!this.mods.swarm;
+      this.addBall({ stuck: true, small, r: small ? 6 : BALL_R, offset });
     }
     this.holdBalls(0);
   }
@@ -273,7 +304,7 @@ export class Sim {
   }
 
   speedFor(b) {
-    const base = (this.cfg.speed ?? 430) * (this.mods.speed ?? 1) + (this.cfg.endless ? Math.min(160, this.time * 0.4) : 0);
+    const base = (this.board.speed ?? this.cfg.speed ?? 430) * (this.mods.speed ?? 1) * (1 - 0.08 * this.perk('steady')) + (this.cfg.endless ? Math.min(160, this.time * 0.4) : 0);
     let s = Math.min(base * 1.5, base + this.rally);
     if (this.fx.slow) s *= 0.68;
     if (this.fx.rush) s *= 1.28;
@@ -432,6 +463,7 @@ export class Sim {
   }
 
   wallBounce(b) {
+    if (!b.echo) this.clue('wall', b);
     b.spin *= -0.4;
     this.steepen(b);
     this.emit('wall', { x: b.x, y: b.y });
@@ -463,6 +495,7 @@ export class Sim {
         this.addHeat(4);
         this.addScore(100, b.x, deck.y);
         this.emit('edge', { x: b.x, y: deck.y });
+        this.clue('edge');
       }
       if (this.fx.grip) {
         Object.assign(b, { stuck: true, caught: true, heldT: 0, offset: b.x - p.x, deck: i, spin: 0 });
@@ -475,9 +508,11 @@ export class Sim {
         b.vy = Math.cos(a) * s * deck.dir;
         b.spin = clamp(p.vx / 1400, -1, 1) * 0.85 * -deck.dir;
         this.emit('paddle', { x: b.x, y: deck.y, spin: b.spin });
-        b.charge = 0;
+        this.clue('land', b);
+        b.charge = Math.abs(off) > EDGE && this.perk('edge') ? 1 : 0;
         b.landT = 0;
         b.landOff = off;
+        b.struck = false;
         if (p.swingT > 0) this.strike(b, off);
       }
       if (this.touchesLeft !== null) {
@@ -537,10 +572,14 @@ export class Sim {
     this.steepen(b);
     b.spin *= 0.5;
     if (this.fx.blast) this.explode(b.x, b.y, 62, 1);
+    const ember = this.perk('ember');
+    if (ember && ++this.hits % (ember > 1 ? 4 : 7) === 0) this.explode(b.x, b.y, 66, 1);
     let n = this.fx.giant ? 2 : 1;
     if (b.charge && bestBrick.type !== 'steel') {
       n += b.charge;
-      if (bestBrick.type === 'clay') this.glazeRun(bestBrick, RUN[b.charge]);
+      if (this.perk('midas')) this.gild(bestBrick);
+      if (this.perk('splinter')) this.splinter(bestBrick, b, 3);
+      if (bestBrick.type === 'clay') this.glazeRun(bestBrick, RUN[b.charge] + 4 * this.perk('glaze'));
       b.charge = 0;
     }
     if (b.crit && bestBrick.type !== 'steel') {
@@ -586,8 +625,9 @@ export class Sim {
       if (e.k === 'rotor') {
         const hit = circleRotatedBox(b.x, b.y, b.r, e.x, e.y, e.len / 2, 7, e.a);
         if (!hit) continue;
-        const ox = -e.speed * (b.y - e.y);
-        const oy = e.speed * (b.x - e.x);
+        const spin = e.speed * (e.boost ? 2.4 : 1);
+        const ox = -spin * (b.y - e.y);
+        const oy = spin * (b.x - e.x);
         if (bounce(b, hit, ox, oy)) {
           e.hitT = 0;
           this.steepen(b);
@@ -613,6 +653,11 @@ export class Sim {
           }
         }
       }
+    }
+    const door = this.ents.find(e => e.k === 'door');
+    if (door && !b.echo && door.t > 0.4 && Math.hypot(b.x - door.x, b.y - door.y) < door.r + b.r) {
+      this.enterRoom(door);
+      return;
     }
     const h = this.hoop;
     if (h && Math.hypot(b.x - h.x, b.y - h.y) < h.r) {
@@ -648,7 +693,7 @@ export class Sim {
     br.hp -= n;
     br.hitT = 0;
     this.sinceBreak = 0;
-    this.comboT = COMBO_TIME;
+    this.comboT = this.comboTime;
     if (br.hp > 0) {
       this.addScore(10, br.x, br.y, false);
       this.emit('hit', { x: br.x, y: br.y, brick: br, combo: this.combo });
@@ -680,9 +725,11 @@ export class Sim {
       this.emit('combo', { x: br.x, y: br.y, mult: this.mult(), combo: this.combo, pts: 100 * this.mult() });
     }
     this.flight++;
-    if (src !== 'ball' && src !== 'laser' && src !== 'strike') Object.assign(this.chain, { n: this.chain.n + 1, t: 0.4, x: br.x, y: Math.min(br.y, 700) });
+    if (!BY_HAND.has(src)) Object.assign(this.chain, { n: this.chain.n + 1, t: 0.4, x: br.x, y: Math.min(br.y, 700) });
     this.addHeat(2.4 + this.mult() * 0.3);
-    this.addScore((br.again ? br.pts / 2 : br.pts) * (br.gilt ? 3 : 1), br.x, br.y);
+    this.addScore((br.again ? br.pts / 2 : br.pts) * (br.gilt ? 3 : 1) * (this.perk('chain') && !BY_HAND.has(src) ? 2 : 1), br.x, br.y);
+    this.clue('break', br, src, ball);
+    if (src === 'fall' && this.perk('debris')) this.queue.push({ t: 0.03, x: br.x, y: br.y, r: 62, n: 1 });
 
     if (br.type === 'powder') this.queue.push({ t: 0.07, x: br.x, y: br.y, r: 82, n: 2 });
     if (br.type === 'fuse') {
@@ -695,28 +742,18 @@ export class Sim {
       this.stats.secrets++;
       for (let i = 0; i < 6; i++) this.dropShard(br.x, br.y);
       this.emit('secret', { x: br.x, y: br.y });
-    }
-    if (br.type === 'energy') {
-      const near = this.bricks.filter(o => o.alive && !o.ghost && o.type !== 'steel' && o.type !== 'porcelain')
-        .map(o => ({ o, d: Math.hypot(o.x - br.x, o.y - br.y) })).filter(o => o.d < 210).sort((a, b) => a.d - b.d).slice(0, 3);
-      near.forEach(({ o }, i) => this.queue.push({ t: 0.05 + i * 0.05, brick: o, n: 1, src: 'arc' }));
-      this.stats.arcs += near.length;
-      this.emit('arc', { x: br.x, y: br.y, to: near.map(({ o }) => [o.x, o.y]) });
-    }
-    if (br.type === 'prism') {
-      // Splinters fan out along the ball's path, or in all directions without one.
-      const a0 = ball ? Math.atan2(-ball.vy, -ball.vx) : this.rng.range(0, TAU);
-      for (let i = 0; i < 5; i++) {
-        const a = a0 + (ball ? (i - 2) * 0.42 : (i / 5) * TAU);
-        this.glass.push({ x: br.x, y: br.y, vx: Math.cos(a) * 640, vy: Math.sin(a) * 640, t: 0 });
+      if (this.board.room && !this.room && !this.stats.rooms && !this.ents.some(e => e.k === 'door')) {
+        this.ents.push({ k: 'door', x: br.x, y: br.y, x0: br.x, y0: br.y, r: 26, t: 0, hitT: 9 });
+        this.emit('door', { x: br.x, y: br.y });
       }
+    }
+    const jolt = this.perk('static');
+    if (br.type === 'energy' || (jolt && src !== 'arc' && this.stats.bricks % (jolt > 1 ? 5 : 8) === 0)) this.arc(br);
+    if (br.type === 'prism') {
+      this.splinter(br, ball, 5);
       this.emit('prism', { x: br.x, y: br.y });
     }
-    if (br.type === 'gilder') {
-      const near = this.bricks.filter(o => o.alive && !BRICKS[o.type].optional && Math.hypot(o.x - br.x, (o.y - br.y) * 1.6) < 125);
-      for (const o of near) o.gilt = true;
-      this.emit('gild', { x: br.x, y: br.y, to: near.map(o => [o.x, o.y]) });
-    }
+    if (br.type === 'gilder') this.gild(br);
     if (br.type === 'switch') {
       for (const o of this.bricks) {
         if (!o.alive || o.type !== 'steel') continue;
@@ -734,7 +771,7 @@ export class Sim {
 
     this.sinceDrop++;
     if (this.mods.noDrops) return;
-    const chance = 0.07 + this.sinceDrop * 0.012;
+    const chance = (0.07 + this.sinceDrop * 0.012) * (1 + this.perk('supply'));
     if (br.type === 'urn' || (this.sinceDrop > 3 && this.rng.chance(chance))) this.dropPower(br.x, br.y, br.type === 'urn');
   }
 
@@ -754,7 +791,31 @@ export class Sim {
     this.pickups.push({ shard: true, x: clamp(x, 12, W - 12), y, vx: this.rng.range(-110, 110), vy: this.rng.range(-190, -40), t: this.rng.next() * 6 });
   }
 
+  arc(br) {
+    const near = this.bricks.filter(o => o.alive && !o.ghost && !o.falling && o.type !== 'steel' && o.type !== 'porcelain')
+      .map(o => ({ o, d: Math.hypot(o.x - br.x, o.y - br.y) })).filter(o => o.d < 210).sort((a, b) => a.d - b.d).slice(0, 3);
+    near.forEach(({ o }, i) => this.queue.push({ t: 0.05 + i * 0.05, brick: o, n: 1, src: 'arc' }));
+    this.stats.arcs += near.length;
+    this.emit('arc', { x: br.x, y: br.y, to: near.map(({ o }) => [o.x, o.y]) });
+  }
+
+  // Glass flies on along the ball's path, or in all directions without a ball.
+  splinter(br, ball, n) {
+    const a0 = ball ? Math.atan2(-ball.vy, -ball.vx) : this.rng.range(0, TAU);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (ball ? (i - (n - 1) / 2) * 0.42 : (i / n) * TAU);
+      this.glass.push({ x: br.x, y: br.y, vx: Math.cos(a) * 640, vy: Math.sin(a) * 640, t: 0 });
+    }
+  }
+
+  gild(br) {
+    const near = this.bricks.filter(o => o.alive && !BRICKS[o.type].optional && Math.hypot(o.x - br.x, (o.y - br.y) * 1.6) < 125);
+    for (const o of near) o.gilt = true;
+    this.emit('gild', { x: br.x, y: br.y, to: near.map(o => [o.x, o.y]) });
+  }
+
   explode(x, y, r, n) {
+    r *= 1 + 0.35 * this.perk('bang');
     this.emit('explode', { x, y, r });
     for (const br of this.bricks) {
       if (br.alive && !br.ghost && circleBox(x, y, r, br.x, br.y, br.w / 2, br.h / 2)) this.damage(br, n, 'blast');
@@ -949,7 +1010,7 @@ export class Sim {
     }
     if (this.mania > 0) {
       this.mania -= dt;
-      this.heat = Math.max(0, (this.mania / MANIA_TIME) * 100);
+      this.heat = Math.max(0, (this.mania / this.maniaTime) * 100);
       if (this.mania <= 0) {
         this.mania = 0;
         this.heat = 0;
@@ -1198,7 +1259,10 @@ export class Sim {
         e.x = e.x0 + Math.sin(a) * e.move.ax;
         e.y = e.y0 + Math.sin(a * 2) * (e.move.ay ?? 0);
       }
-      if (e.k === 'rotor') e.a += e.speed * dt;
+      if (e.k === 'rotor') {
+        e.boost = Math.max(0, (e.boost ?? 0) - dt);
+        e.a += e.speed * (e.boost ? 2.4 : 1) * dt;
+      }
     }
     if (!this.started) return;
     // Gold hoops appear now and then in open space.
@@ -1285,6 +1349,165 @@ export class Sim {
     }
   }
 
+  // ---- Chaos Run ------------------------------------------------------------
+
+  // Between stages: put abilities on offer and wait.
+  offer(n) {
+    this.draft = this.cfg.run.offer(n, this.perks);
+    this.endT = 0;
+    this.balls.length = this.shots.length = this.beams.length = this.lasers.length = this.glass.length = 0;
+    this.queue.length = 0;
+    this.emit('draft', { n });
+  }
+
+  choose(id) {
+    if (!this.draft?.includes(id)) return false;
+    this.draft = null;
+    this.endT = 0;
+    this.perks[id] = this.perk(id) + 1;
+    if (id === 'life') this.lives++;
+    this.boardIndex++;
+    this.loadBoard(this.cfg.nextBoard(this.boardIndex, this));
+    this.paddle.baseW = this.paddleWidth();
+    this.paddle.cracks = 0;
+    this.begin();
+    this.emit('board', { n: this.boardIndex + 1 });
+    return true;
+  }
+
+  // What abilities add at the start of a stage. It waits for the launch.
+  begin() {
+    this.started = false;
+    this.addHeat(35 * this.perk('hot'));
+    this.shield = Math.min(2, this.shield + this.perk('net'));
+    this.serve(this.perk('spare'));
+  }
+
+  // Everything needed to carry on later, from the same choice.
+  snapshot() {
+    return { n: this.boardIndex + 1, lives: this.lives, score: this.score, heat: Math.round(this.heat), time: Math.round(this.time), perks: this.perks, stats: this.stats };
+  }
+
+  resumeRun(r) {
+    Object.assign(this, { boardIndex: r.n - 1, lives: r.lives, score: r.score, heat: r.heat, time: r.time, perks: { ...r.perks } });
+    for (const k of Object.keys(this.stats)) if (typeof this.stats[k] === 'number' && Number.isFinite(r.stats[k])) this.stats[k] = r.stats[k];
+    this.bricks = [];
+    this.offer(r.n);
+  }
+
+  // ---- Secret rooms ---------------------------------------------------------
+
+  enterRoom(door) {
+    const wall = {};
+    for (const k of ['board', 'bricks', 'ents', 'scrollY', 'total', 'remaining', 'descend', 'hoop', 'hoopT', 'mods']) wall[k] = this[k];
+    wall.ents = wall.ents.filter(e => e !== door);
+    this.stats.rooms++;
+    this.shots.length = this.lasers.length = 0;
+    this.balls.length = 0;
+    this.mods = {}; // the weather stays outside
+    this.loadBoard(ROOMS[this.board.room]);
+    this.descend = 0;
+    this.room = { t: ROOM_TIME, wall, name: this.board.name };
+    this.serve();
+    this.emit('room', { x: door.x, y: door.y, name: this.board.name });
+  }
+
+  leaveRoom(cleared) {
+    if (cleared) {
+      this.stats.roomClears++;
+      this.score += 3000;
+    }
+    this.emit('roomEnd', { cleared });
+    this.queue.length = this.glass.length = this.balls.length = 0;
+    this.pickups = this.pickups.filter(p => p.shard);
+    Object.assign(this, this.room.wall, { room: null, sinceBreak: 0 });
+    this.serve();
+  }
+
+  updateRoom(dt) {
+    if (this.balls.some(b => !b.stuck)) this.room.t -= dt;
+    if (this.remaining <= 0) this.leaveRoom(true);
+    else if (this.room.t <= 0 || !this.balls.some(b => !b.echo)) this.leaveRoom(false);
+  }
+
+  // ---- Daily Mystery --------------------------------------------------------
+
+  setMystery() {
+    const clay = this.bricks.filter(b => b.type === 'clay');
+    if (!clay.length) return;
+    if (this.mystery.id === 'colour') {
+      const count = Array(6).fill(0);
+      for (const b of clay) count[b.color]++;
+      this.mystery.color = count.indexOf(Math.max(...count));
+    }
+    if (this.mystery.id === 'keystone') this.rng.pick(clay).keystone = true;
+  }
+
+  solve(x = W / 2, y = 400) {
+    const m = this.mystery;
+    if (m.solved) return;
+    m.solved = true;
+    this.stats.mystery = 1;
+    this.score += 2500;
+    this.emit('solved', { x, y, id: m.id });
+  }
+
+  // Something the hidden rule may be waiting for.
+  clue(what, a, src, ball) {
+    const m = this.mystery;
+    if (!m) return;
+    if (ball) m.ball = ball; // glaze runs belong to the ball that began them
+    if (what === 'land') {
+      // Counted per ball, so a second ball never spoils the first one's trip.
+      if (!a.struck) a.knocks = 0; // the return before this one was not a Strike
+      a.walls = a.matches = 0;
+    } else if (m.id === 'mirror' && what === 'break' && src === 'ball') {
+      const o = this.bricks.find(b => b.alive && b !== a && Math.abs(b.x - (W - a.x)) < 8 && Math.abs(b.y - a.y) < 8);
+      if (o) {
+        this.queue.push({ t: 0.12, brick: o, n: 99, src: 'mirror' });
+        this.emit('mirror', { x: a.x, y: a.y, x2: o.x, y2: o.y });
+        if (++m.n >= 3) this.solve(o.x, o.y);
+      }
+    } else if (m.id === 'colour' && what === 'break' && !m.solved && a.type === 'clay' && a.color === m.color && m.ball && ['ball', 'strike'].includes(src)) {
+      ball = m.ball;
+      ball.matches = (ball.matches ?? 0) + 1;
+      if (ball.matches >= 4) {
+        this.solve(a.x, a.y);
+        this.bricks.filter(b => b.alive && b.type === 'clay' && b.color === m.color).forEach((b, i) => this.queue.push({ t: 0.1 + i * 0.04, brick: b, n: 9, src: 'mystery' }));
+      }
+    } else if (m.id === 'chime' && what === 'strike' && !m.solved && (a.knocks = (a.knocks ?? 0) + 1) === 3) {
+      this.solve();
+      for (const b of this.bricks) if (b.alive && !BRICKS[b.type].optional) b.gilt = true;
+    } else if (m.id === 'lap' && what === 'wall') {
+      a.walls |= a.y <= a.r + 1 ? 4 : a.x < W / 2 ? 1 : 2;
+      if (a.walls === 7) {
+        a.walls = 8; // once a trip
+        for (const x of m.solved ? [360] : [180, 360, 540]) this.dropPower(x, 120, true);
+        this.solve(360, 200);
+      }
+    } else if (m.id === 'keystone' && what === 'break' && a.keystone) {
+      this.solve(a.x, a.y);
+      this.drop(this.bricks.filter(b => this.hangs(b) && b.type !== 'steel'));
+    } else if (m.id === 'edge' && what === 'edge' && ++m.n % 2 === 0) {
+      const y = Math.max(...this.bricks.filter(b => this.hangs(b)).map(b => b.y));
+      const row = this.bricks.filter(b => this.hangs(b) && Math.abs(b.y - y) < 4);
+      if (row.length) this.drop(row);
+      this.solve();
+    }
+  }
+
+  updateMystery(dt) {
+    const m = this.mystery;
+    if (m?.id !== 'still' || !this.started) return;
+    const away = this.balls.some(b => !b.stuck) && Math.abs(this.paddle.vx) < 6;
+    m.t = away ? m.t + dt : 0;
+    if (m.t > 2) {
+      m.t = -4;
+      this.fx.slow = 4;
+      this.solve(this.paddle.x, 700);
+    }
+  }
+
   // ---- Flow ---------------------------------------------------------------
 
   loseLife(reason) {
@@ -1326,6 +1549,15 @@ export class Sim {
   nextBoard() {
     this.endFlight(W / 2, 640);
     this.stats.boards++;
+    if (this.cfg.run) {
+      if (this.boss) {
+        this.lives++;
+        this.emit('life', { x: W / 2, y: 300 });
+      }
+      if (!this.cfg.nextBoard(this.boardIndex + 1, this)) return false;
+      this.offer(this.boardIndex + 1);
+      return true;
+    }
     const next = this.cfg.nextBoard?.(++this.boardIndex, this);
     if (!next) return false;
     if (this.timeLeft !== null && this.cfg.boardTime) this.timeLeft += this.cfg.boardTime;
@@ -1354,11 +1586,12 @@ export class Sim {
 
   // The wall is as good as down: what is left of it is already in the air.
   lastFalling() {
-    return !this.boss && !this.cfg.endless && this.objective.type === 'clear' && this.bricks.every(b => !b.alive || !b.need || b.falling);
+    return !this.boss && !this.room && !this.cfg.endless && this.objective.type === 'clear' && this.bricks.every(b => !b.alive || !b.need || b.falling);
   }
 
   checkFlow(dt) {
-    if (this.state !== 'play') return;
+    if (this.state !== 'play' || this.draft) return;
+    if (this.room) return this.updateRoom(dt);
     const o = this.objective;
     const met = { combo: () => this.stats.maxCombo >= o.n, shards: () => this.stats.shards >= o.n, survive: () => this.time >= o.n, mania: () => this.stats.manias >= o.n, score: () => this.score >= o.n }[o.type];
     if (met?.()) return this.win();
@@ -1395,7 +1628,7 @@ export class Sim {
 
   update(dt) {
     this.clock += dt;
-    if (this.state !== 'play') {
+    if (this.state !== 'play' || this.draft) {
       this.endT += dt;
       this.updatePaddle(dt);
       this.updatePickups(dt);
@@ -1420,12 +1653,13 @@ export class Sim {
     this.updateGlass(dt);
     this.dropLoose();
     this.updateChain(dt);
+    this.updateMystery(dt);
     this.updatePickups(dt);
     this.updateShots(dt);
     if (this.state === 'play') {
       this.balls = this.balls.filter(b => !b.dead);
       const done = this.boss ? this.boss.hp <= 0 : !this.cfg.endless && this.remaining <= 0;
-      if (!done && !this.balls.some(b => !b.echo) && !this.lastFalling()) {
+      if (!done && !this.room && !this.balls.some(b => !b.echo) && !this.lastFalling()) {
         this.balls.length = 0;
         this.loseLife('No balls left.');
       }
