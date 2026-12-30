@@ -590,6 +590,33 @@ const tests = {
     await q.context().close();
   },
 
+  async 'Android app: Back, saving, sharing and copying go through the phone'() {
+    const p = await open(412, 918, { hasTouch: true, isMobile: true });
+    await A(p, () => {
+      window.calls = [];
+      window.BrickApp = { leave: () => calls.push('leave'), save: s => calls.push(`save ${atob(s).slice(1, 4)}`), share: (t, s) => calls.push(`share ${/duel code/.test(t)} ${atob(s).slice(1, 4)}`), copy: t => calls.push(`copy ${t.length > 5}`) };
+    });
+    const back = () => A(p, () => { brickmania.back(); return [brickmania.state, brickmania.screen, document.getElementById('dialog').open]; });
+    await A(p, () => brickmania.go('settings'));
+    assert.equal(await p.locator('[data-act=fullscreen]').count(), 0, 'the app is always full screen');
+    assert.deepEqual((await back()).slice(0, 2), ['menu', 'home']);
+    await A(p, () => { brickmania.start({ mode: 'classic', level: 0 }); brickmania.act(); });
+    assert.deepEqual((await back()).slice(0, 2), ['pause', 'pause']);
+    assert.equal((await back())[0], 'play');
+    await A(p, () => { const s = brickmania.sim; for (const b of s.bricks) if (b.alive) s.damage(b, 9, 'laser'); });
+    await p.waitForSelector('.medals', { timeout: 6000 });
+    await A(p, () => { brickmania.shut(); });
+    await click(p, '[data-act=share]');
+    for (const act of ['save', 'send', 'copy']) await click(p, `#dialog [data-act=${act}]`);
+    assert.equal((await back())[2], false, 'Back closes a dialog first');
+    assert.equal((await back())[0], 'menu');
+    while ((await state(p)).screen !== 'home') await back();
+    assert.deepEqual(await A(p, () => calls), ['save PNG', 'share true PNG', 'copy true'], 'nothing left the app early');
+    await back();
+    assert.equal(await A(p, () => calls.at(-1)), 'leave');
+    await p.context().close();
+  },
+
   async 'rewards open in their own ways'() {
     const p = await open(900, 700, {}, RICH);
     const kind = () => A(p, () => document.querySelector('#dialog .show')?.className.match(/s-(\w+)/)?.[1]);

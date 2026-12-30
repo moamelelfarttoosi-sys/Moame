@@ -15,6 +15,7 @@ index.html          page shell: canvases, HUD, header, screen container, dialog
 css/                style.css imports tokens, base, components, screens, play, universes
 docs/DESIGN.md      how play works, navigation, visual system, reward systems, what is not included
 docs/ROADMAP.md     checklist against the product vision: what is built, partly built, missing or blocked
+android/            the Android app around the build: manifest, icon, two Java classes
 fonts/              Bowlby One and Outfit (OFL), served locally
 js/main.js          App: loop, navigation, dialogs, claims, layout, current run
 js/core/            constants, collision primitives, seeded RNG, save data
@@ -30,7 +31,7 @@ js/render/          renderer, spectacle (big words, guests, boss damage), sprite
 js/audio/audio.js   synthesised effects and the music sequencer
 js/ui/              kit (components), art, hub and screens (pages, dialogs), HUD, input, preview, share picture
 tests/              node tests, helpers, browser tests
-tools/              dev server, single-file build, par measurement
+tools/              dev server, single-file build, Android build, par measurement
 ```
 
 ## 3. Development workflow
@@ -45,6 +46,7 @@ Needs Node 22 or later.
 | Browser tests | `npm run e2e` (needs Playwright with Chromium) |
 | Browser tests on the build | `npm run build && npm run e2e -- dist` |
 | Build | `npm run build` (writes `dist/brickmania.html`, git-ignored) |
+| Android app | `npm run apk` (writes `dist/brickmania.apk`; needs the packages named in `tools/apk.mjs`) |
 | Re-measure third-star scores | `node tools/pars.mjs > js/data/pars.js` |
 
 There is no linter, formatter or type-checker.
@@ -60,6 +62,7 @@ There is no linter, formatter or type-checker.
 - A mode's look and sound come from its universe in `js/data/universes.js`. A new mode needs an entry there and a line in `HOME`.
 - A surprise may only help the player. It needs a test of its trigger and its outcome.
 - Animations hidden at rest: the base CSS state is always the finished one, because reduced motion turns every animation off.
+- In the Android app the page talks to the phone through `window.BrickApp` (`leave`, `save`, `share`, `copy`), and the phone calls `brickmania.back()`. Never commit the signing key.
 - Use `sim.rng`, not `Math.random`, for anything that affects play.
 - The playfield is always 720 × 960 logical units; only the renderer knows about pixels.
 - Level rows are 12 characters, or 6 that are mirrored. Codes are in `js/data/bricks.js`.

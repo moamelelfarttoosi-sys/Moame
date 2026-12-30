@@ -31,6 +31,10 @@ npm install && npm run build    # writes dist/brickmania.html
 
 Move the paddle as the ball lands and the shot will curve. Land it on the very middle of the paddle and its next hit is critical.
 
+## Android app
+
+`npm run apk` wraps the game in an Android app, `dist/brickmania.apk` (Android 8 or later). It works offline and asks for no permissions. `tools/apk.mjs` lists the packages it needs. The signing key is made on the first build and is not in git: keep a copy, because an update only installs over an app signed with the same key. Raise `version` in `package.json` for each update.
+
 ## What is in it
 
 - **Classic:** 40 stages in five worlds, each with its own mechanics and a multi-phase boss

@@ -356,6 +356,14 @@ class App {
     else if (this.state === 'menu' && this.screen !== 'home' && code === 'Escape') ($('screen').querySelector('[data-back]') ?? $('head').querySelector('[data-go=home]')).click();
   }
 
+  // The phone's Back button, in the Android app.
+  back() {
+    if ($('dialog').open) this.shut();
+    else if (this.state === 'menu' && this.screen === 'home') window.BrickApp?.leave();
+    else if (this.state === 'result' || this.state === 'draft') this.quit();
+    else this.escape('Escape');
+  }
+
   quit() {
     this.leave();
     this.state = 'menu';
@@ -516,10 +524,11 @@ class App {
     share() {
       const { session, result } = this;
       this.card = shareCard({ result, title: session.title, world: session.world, data: this.save.data });
-      this.open('share', { image: this.card, code: duelCode(result, this.save.data.name), canShare: !!navigator.share });
+      this.open('share', { image: this.card, code: duelCode(result, this.save.data.name), canShare: !!(navigator.share || window.BrickApp) });
     },
     async save() {
       const byHand = () => this.toast('Saving is blocked here', 'Press and hold the picture, or right-click it, to save it.', 'bad');
+      if (window.BrickApp) return window.BrickApp.save(this.card.split(',')[1]) ? this.toast('Picture saved', 'Look in your gallery, under BrickMania.') : byHand();
       if (!window.claude?.use) {
         const a = document.createElement('a');
         a.href = this.card;
@@ -539,6 +548,7 @@ class App {
     async send() {
       const code = $('s-code')?.value;
       const data = { title: 'BrickMania', text: `I scored ${fmt(this.result.score)} in BrickMania.${code ? ` Beat it with this duel code: ${code}` : ''}` };
+      if (window.BrickApp) return window.BrickApp.share(data.text, this.card.split(',')[1]);
       try {
         const file = new File([pictureBlob(this.card)], 'brickmania.png', { type: 'image/png' });
         if (navigator.canShare?.({ files: [file] })) data.files = [file];
@@ -549,7 +559,8 @@ class App {
       const el = $(id);
       el.select();
       try {
-        await navigator.clipboard.writeText(el.value);
+        if (window.BrickApp) window.BrickApp.copy(el.value);
+        else await navigator.clipboard.writeText(el.value);
         this.toast('Copied', 'Paste it wherever you like.');
       } catch {
         this.toast('Copying is blocked here', 'The code is selected: copy it by hand.', 'bad');
