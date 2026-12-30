@@ -1,0 +1,17 @@
+{
+  "name": "brickmania",
+  "version": "1.2.0",
+  "private": true,
+  "description": "BrickMania, a brick-breaking arcade game built around a tower that turns to gold",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/*.test.js",
+    "e2e": "node tests/e2e.mjs",
+    "build": "node tools/build.mjs",
+    "apk": "node tools/apk.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

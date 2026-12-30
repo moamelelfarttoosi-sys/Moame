@@ -2,78 +2,85 @@
 
 Guidance for AI assistants (Claude Code and others) working in this repository.
 
-> **Status: fresh repository.** As of this file's creation the repo contains no
-> application code — only this document. Sections below marked _TODO_ describe
-> what to record **once the corresponding code exists**. When you add code,
-> update the matching section in the same change so this file always reflects
-> reality. Do not document structure, commands, or conventions that are not
-> actually present.
-
----
-
 ## 1. Project overview
 
-- **Name:** Moame
-- **Purpose:** _TODO — one or two sentences on what this project does and who uses it._
-- **Status:** Greenfield. No source, build, or dependency configuration committed yet.
+- **Name:** BrickMania (repository: Moame)
+- **Purpose:** a brick-breaking arcade game for the browser, for desktop, tablet and phone.
+- **Stack:** plain ES modules, Canvas 2D, Web Audio and DOM. No runtime dependencies. `esbuild` is the only dev dependency, used for the single-file build.
 
 ## 2. Repository structure
 
-_TODO — fill in as directories are created._ Keep this as a short map of the
-top-level layout and what each part is responsible for, e.g.:
-
 ```
-.
-├── src/            # application source
-├── tests/          # automated tests
-├── docs/           # documentation
-└── ...
+index.html          page shell: canvases, HUD, header, screen container, dialog
+css/                style.css imports tokens, base, components, screens, play, universes
+docs/DESIGN.md      how play works, navigation, visual system, reward systems, what is not included
+docs/ROADMAP.md     checklist against the product vision: what is built, partly built, missing or blocked
+android/            the Android app around the build: manifest, icon, two Java classes
+fonts/              Big Shoulders Display and Instrument Sans (OFL), served locally
+js/main.js          App: loop, navigation, dialogs, claims, layout, current run
+js/core/            constants, collision primitives, seeded RNG, save data
+js/data/            content: levels, secret rooms, pars, modes, run abilities, mysteries, bricks, power-ups, daily tasks, weekly contests, events, items, achievements, universes, boss lines
+js/game/sim.js      the simulation (no DOM, audio or clock access)
+js/game/boss.js     boss definitions and attacks
+js/game/chaos.js    Chaos Run: stages, offers and the saved run
+js/game/surprises.js  unexpected events, one pool per mode, and hidden combinations
+js/game/session.js  mode spec -> Sim config; finished Sim -> result
+js/game/bot.js      automatic player: weekly rivals and tests
+js/meta/            dates, levels, progress rules and claims, results advice, duel codes, weekly rivals
+js/render/          renderer, spectacle (big words, guests, boss damage), sprites, materials, particles, bosses, vista (a shader for each place), universes (the scenery's state, and the drawn stand-in for vista), scene (town backdrop, field frame), monument (the WebGL2 tower behind the menus)
+js/audio/audio.js   synthesised effects and the music sequencer
+js/ui/              kit (components), wordmark, art, hub and screens (pages, dialogs), HUD, input, preview, share picture
+tests/              node tests, helpers, browser tests
+tools/              dev server, single-file build, Android build, par measurement
 ```
-
-When adding a new top-level directory, add a one-line description here.
 
 ## 3. Development workflow
 
-_TODO — record the real commands once tooling is chosen._ Document the
-canonical commands an assistant should run, for example:
+Needs Node 22 or later.
 
-| Task        | Command            |
-| ----------- | ------------------ |
-| Install     | _TODO_             |
-| Build       | _TODO_             |
-| Run / dev   | _TODO_             |
-| Test        | _TODO_             |
-| Lint        | _TODO_             |
-| Format      | _TODO_             |
-| Type-check  | _TODO_             |
+| Task | Command |
+| --- | --- |
+| Install (build only) | `npm install` |
+| Run / dev | `npm start` (port 8080, or `PORT`) |
+| Unit and content tests | `npm test` |
+| Browser tests | `npm run e2e` (needs Playwright with Chromium) |
+| Browser tests on the build | `npm run build && npm run e2e -- dist` |
+| Build | `npm run build` (writes `dist/brickmania.html`, git-ignored) |
+| Android app | `npm run apk` (writes `dist/brickmania.apk`; needs the packages named in `tools/apk.mjs`) |
+| Re-measure third-star scores | `node tools/pars.mjs > js/data/pars.js` |
 
-Rules for whoever fills this in: list the **actual** command, not an assumed
-one, and note the package manager / runtime version if it matters.
+There is no linter, formatter or type-checker.
 
 ## 4. Conventions
 
-_TODO — capture conventions as they are established._ Until then, follow these
-defaults:
-
-- Match the style of surrounding code (naming, comment density, structure)
-  before introducing a new pattern.
-- Keep changes focused; do not mix unrelated refactors into a feature change.
-- Add or update tests alongside behavior changes once a test setup exists.
+- **Keep `Sim` pure.** It runs at a fixed 120 Hz step, takes input through `setTarget`, `setKeys` and `action`, and reports through `events`. Effects and sounds belong in `Renderer.handle` and `AudioEngine.sound`, keyed by event name.
+- **A restart is a new `Sim`.** Never reset one in place.
+- **Reward rules live in `js/meta/progress.js`.** Screens are functions that return HTML and never change data. Buttons describe what they do in `data-go`, `data-play`, `data-claim`, `data-act`, `data-flip` or `data-set`, and `js/main.js` acts on it.
+- Days are local `YYYY-MM-DD` strings; use `js/meta/dates.js` for arithmetic.
+- Colours, sizes and durations come from `css/tokens.css`. Champagne means something to take or play. Red is not used in the interface; a browser test checks it.
+- The Monument has one brick for each campaign star. If the number of stages changes, change its tiers and courses too.
+- Never show invented players or rankings: bots are labelled as bots.
+- A mode's look and sound come from its universe in `js/data/universes.js`. A new mode needs an entry there and a line in `HOME`.
+- A surprise may only help the player. It needs a test of its trigger and its outcome.
+- Animations hidden at rest: the base CSS state is always the finished one, because reduced motion turns every animation off.
+- In the Android app the page talks to the phone through `window.BrickApp` (`leave`, `save`, `share`, `copy`), and the phone calls `brickmania.back()`. Never commit the signing key.
+- The paddle never lags the hand: movement goes through `Sim.steer`, which the page also calls while the world is slowed or held.
+- Scenery shaders must hold on strict phone drivers: use `S`, `sq` and `pw` from `js/render/vista.js`, not `smoothstep` with reversed edges or `pow` of a value that may be negative.
+- Use `sim.rng`, not `Math.random`, for anything that affects play.
+- The playfield is always 720 × 960 logical units; only the renderer knows about pixels.
+- Level rows are 12 characters, or 6 that are mirrored. Codes are in `js/data/bricks.js`.
+- After changing levels, scoring or physics, run `npm test` (the bot must still clear everything) and re-measure pars.
+- Mark a feature done in `docs/ROADMAP.md` only when it works in play and has a test, and update the file with the change.
+- Save data is merged over `defaults()` in `js/core/save.js`. Add new fields there and keep existing keys, so old saves still load. If a field changes meaning, raise `VERSION` and extend `migrate`.
+- Two-space indent, single quotes, semicolons. Comments explain why.
 
 ## 5. Git & contribution workflow
 
-- **Default branch:** _TODO — set once the first commit lands (e.g. `main`)._
 - Use clear, descriptive commit messages (imperative mood, e.g. "Add user model").
 - Do not open a pull request unless explicitly asked.
-- Keep this `CLAUDE.md` current: when you change structure, commands, or
-  conventions, update the relevant section in the same commit.
+- Keep this file current: when you change structure, commands or conventions, update the relevant section in the same commit.
 
 ## 6. Notes for AI assistants
 
-- **Verify before documenting.** This file must describe what is actually in
-  the repo. If you find a TODO section whose subject now exists in code,
-  replace the TODO with the real, verified details.
-- **Don't invent.** Never add commands, paths, or conventions you haven't
-  confirmed exist.
-- When the project's stack is decided, replace the placeholders in sections
-  1–5 with concrete information and remove the "fresh repository" notice above.
+- **Verify before documenting.** This file must describe what is actually in the repo.
+- **Don't invent.** Never add commands, paths or conventions you haven't confirmed exist.

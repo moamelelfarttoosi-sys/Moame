@@ -1,0 +1,143 @@
+/* Each universe's own HUD, curtain and ending, and the ways rewards open.
+   Everything here is off under prefers-reduced-motion (see base.css), so every
+   base state must be the finished one. */
+#frame { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+[data-place=ascent] { --hud: #ffe6b8; --plate: rgba(30, 18, 48, .72); --go: linear-gradient(90deg, #8a7fc0, #ffc49a); }
+[data-place=clockwork] { --hud: #ffd98a; --plate: rgba(12, 23, 25, .82); --go: linear-gradient(90deg, #7a5c28, #f3d58c); }
+[data-place=carnival] { --hud: #ffe14a; --plate: rgba(34, 18, 62, .84); --go: linear-gradient(90deg, #9668cc, #ffe14a); }
+[data-place=theatre] { --hud: #f3d49a; --plate: rgba(8, 9, 20, .86); --go: linear-gradient(90deg, #5a4a9c, #ffb871); }
+[data-place=office] { --hud: #ffffff; --plate: rgba(13, 44, 90, .82); --go: linear-gradient(90deg, #7fb0ea, #ffffff); }
+[data-place=phosphor] { --hud: #7dffbf; --plate: rgba(2, 16, 12, .84); --go: linear-gradient(90deg, #0f7a53, #7dffbf); }
+[data-place=glasshouse] { --hud: #fff0c8; --plate: rgba(20, 17, 38, .82); --go: linear-gradient(90deg, #3c70d6, #9668cc, #f2a71b); }
+[data-place=tent] { --hud: #d9ccff; --plate: rgba(14, 10, 48, .82); --go: linear-gradient(90deg, #6a4fd0, #ffe2a0); }
+#hud-a .score span, #intro span { color: var(--hud, var(--bright)); }
+#h-extra:not(:empty), #heat, .chip, #intro em { background: var(--plate, rgba(7, 10, 17, .78)); }
+#heat i { background: var(--go, linear-gradient(90deg, #8a6a36, #f6e5c0)); }
+body:not([data-place=town]) .prog i { background: var(--hud); }
+body:not([data-place=town]) #pause { background: var(--plate); box-shadow: inset 0 0 0 3px var(--hud); color: var(--hud); }
+[data-place=clockwork] :is(#pause, #heat, .prog) { border: 0; box-shadow: inset 0 0 0 3px #a87c2c, inset 0 0 0 5px #3c2c10; }
+[data-place=clockwork] #pause { border-radius: 50%; }
+[data-place=clockwork] #h-extra { font: 400 38px/1.1 var(--display); padding: 6px 12px 8px; box-shadow: inset 0 0 0 3px #a87c2c; }
+[data-place=clockwork].tall #h-extra { font-size: 19px; padding: 2px 9px 4px; }
+[data-place=clockwork] #h-extra.warn { animation: throb .5s infinite alternate; }
+[data-place=carnival] :is(#pause, #heat, .chip) { border-radius: 3px; transform: rotate(-1.4deg); box-shadow: 0 0 0 3px #fff6e2, 0 5px 0 rgba(10, 4, 24, .5); }
+[data-place=carnival] .score b { transform: rotate(-2deg); transform-origin: 0 50%; }
+[data-place=theatre] .prog.boss { height: 16px; border-radius: 3px; box-shadow: 0 0 0 3px #a8772a; }
+[data-place=theatre] .prog.boss i { background: linear-gradient(180deg, #ffc890, #d97b35); }
+[data-place=office] :is(#pause, #heat, .chip, .prog, #h-extra, #intro em) { border-radius: 0; }
+[data-place=office] :is(.chip, #heat) { box-shadow: inset 0 0 0 2px #fff; }
+[data-place=phosphor] #stage { text-shadow: 0 0 9px rgba(125, 255, 191, .55); }
+[data-place=phosphor] :is(.who, .score b, #h-extra, #h-heat, #intro) { color: #c9ffe4; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; }
+[data-place=phosphor] #intro b { font-family: inherit; font-weight: 800; }
+[data-place=phosphor] :is(#pause, #heat, .chip, .prog) { border-radius: 2px; }
+[data-place=glasshouse] :is(#pause, #heat, .chip) { border-radius: 14px 14px 3px 3px; }
+[data-place=tent] :is(#pause, #heat, .chip) { border-radius: 20px; box-shadow: inset 0 0 0 2px #d9b45a; }
+/* A plate keeps the figures readable over whatever is moving behind them. */
+.wide:not([data-place=town]) #hud-a { background: var(--plate); padding: 14px 14px 16px; margin: -8px -14px 0 0; border-radius: 12px; }
+.wide[data-place=carnival] #hud-a { border-radius: 3px; box-shadow: 0 0 0 3px #fff6e2; }
+.wide:is([data-place=office], [data-place=phosphor]) #hud-a { border-radius: 0; box-shadow: inset 0 0 0 2px var(--hud); }
+.tall:not([data-place=town]) #hud-a::before { content: ''; position: absolute; z-index: -1; inset: -10px -12px auto; height: 76px; background: var(--plate); }
+.tall:not([data-place=town]) #hud-a { isolation: isolate; }
+@keyframes throb { to { transform: scale(1.09); } }
+#h-perks { margin: 0; justify-content: flex-start; }
+.tall #h-perks { display: none; }
+
+/* Opening cards */
+#intro > * { animation: rise .4s var(--out) backwards; }
+#intro b { animation-delay: .1s; } #intro span { animation-delay: .2s; } #intro p { animation-delay: .28s; } #intro em { animation-delay: .4s; }
+#intro[data-kind=boss] { left: 0; width: 100%; top: calc(var(--fy) + var(--fh) * .46); padding: 14px 20px 18px; background: rgba(6, 8, 15, .88); border-block: 1px solid var(--gold); }
+#intro[data-kind=boss] b { font-size: clamp(42px, calc(var(--fw) * .14), 84px); color: var(--bright); animation: slam .5s .75s cubic-bezier(.2, 1.3, .4, 1) backwards; }
+@keyframes slam { from { transform: scale(2.4); opacity: 0; } }
+#stage { transition: filter .5s; }
+#stage[data-end=lost] #field { animation: spent 1.1s forwards; }
+@keyframes spent { to { filter: grayscale(.85) brightness(.6); transform: translateY(6px) scale(.985); } }
+#stage[data-end=won] #field { animation: proud .7s var(--out); }
+@keyframes proud { 35% { filter: brightness(1.22); transform: scale(1.018); } }
+[data-place=phosphor] #stage[data-end=lost] #field { animation: poweroff .9s forwards; }
+@keyframes poweroff { 45% { transform: scale(1, .012); filter: brightness(3); opacity: 1; } 100% { transform: scale(0, .008); filter: brightness(3); opacity: 0; } }
+
+/* Curtains between places. Hidden at rest, and never in the way of a tap. */
+#wipe { position: fixed; inset: 0; z-index: 7; pointer-events: none; visibility: hidden; overflow: hidden; }
+#wipe i { position: absolute; inset: 0; display: block; }
+#wipe b { position: absolute; inset: auto 0 44%; text-align: center; font: 400 clamp(40px, 9vw, 92px)/1 var(--display); color: #fff; padding: 0 20px; }
+#wipe[class] { animation: shown .8s step-end; }
+#wipe[class] b { animation: named .8s; }
+@keyframes shown { 0%, 99% { visibility: visible; } }
+@keyframes named { 0%, 45% { opacity: 1; transform: none; } 70%, 100% { opacity: 0; transform: scale(1.12); } }
+#wipe[class] i { animation: .8s cubic-bezier(.6, 0, .25, 1) both; }
+#wipe.w-bricks i { background: linear-gradient(90deg, #0a0e17, #1b2333 48%, #f6e5c0 49.2%, #1b2333 50%, #0a0e17); }
+#wipe.w-bricks i:first-child { animation-name: go-left !important; clip-path: polygon(0 0, 50% 0, 53% 12.5%, 47% 12.5%, 47% 25%, 53% 25%, 53% 37.5%, 47% 37.5%, 47% 50%, 53% 50%, 53% 62.5%, 47% 62.5%, 47% 75%, 53% 75%, 53% 87.5%, 47% 87.5%, 47% 100%, 0 100%); }
+#wipe.w-bricks i:nth-child(2) { animation-name: go-right !important; clip-path: polygon(100% 0, 50% 0, 53% 12.5%, 47% 12.5%, 47% 25%, 53% 25%, 53% 37.5%, 47% 37.5%, 47% 50%, 53% 50%, 53% 62.5%, 47% 62.5%, 47% 75%, 53% 75%, 53% 87.5%, 47% 87.5%, 47% 100%, 100% 100%); }
+@keyframes go-left { 0%, 20% { transform: none; } 100% { transform: translateX(-56%); } }
+@keyframes go-right { 0%, 20% { transform: none; } 100% { transform: translateX(56%); } }
+#wipe.w-rise i:first-child { background: linear-gradient(#ffc49a, #6a4a86 60%, #40244e); animation-name: go-down !important; }
+#wipe.w-rise i:nth-child(2) { display: none; }
+@keyframes go-down { 0%, 25% { transform: none; } 100% { transform: translateY(102%); } }
+#wipe.w-dial i:first-child { background: #1d2f31; animation-name: sweep !important; mask: conic-gradient(transparent var(--turn), #000 0); }
+#wipe.w-dial i:nth-child(2) { display: none; }
+@property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes sweep { 0%, 15% { --turn: 0deg; } 100% { --turn: 360deg; } }
+#wipe.w-tear i { background: #9668cc; }
+#wipe.w-tear i:first-child { clip-path: polygon(0 0, 100% 0, 100% 42%, 88% 47%, 75% 43%, 61% 50%, 48% 46%, 35% 53%, 22% 49%, 10% 56%, 0 52%); animation-name: tear-up !important; }
+#wipe.w-tear i:nth-child(2) { background: #3c2a78; clip-path: polygon(0 100%, 100% 100%, 100% 42%, 88% 47%, 75% 43%, 61% 50%, 48% 46%, 35% 53%, 22% 49%, 10% 56%, 0 52%); animation-name: tear-down !important; }
+@keyframes tear-up { 0%, 22% { transform: none; } 100% { transform: translate(-4%, -62%) rotate(-5deg); } }
+@keyframes tear-down { 0%, 22% { transform: none; } 100% { transform: translate(4%, 64%) rotate(-5deg); } }
+#wipe.w-curtain i { background: repeating-linear-gradient(90deg, #0c1022 0, #2b3462 28px, #0c1022 56px); width: 51%; }
+#wipe.w-curtain i:first-child { transform-origin: 0 0; animation-name: draw !important; }
+#wipe.w-curtain i:nth-child(2) { left: auto; right: 0; transform-origin: 100% 0; animation-name: draw !important; }
+@keyframes draw { 0%, 25% { transform: none; } 100% { transform: scaleX(0); } }
+#wipe.w-grid i:first-child { background: #143f7a; animation-name: cells !important; mask: linear-gradient(#000 0 0) 0 0 / 56px 56px; mask-repeat: round; }
+#wipe.w-grid i:nth-child(2) { display: none; }
+@keyframes cells { 0%, 25% { mask-size: 56px 56px; clip-path: inset(0); } 100% { mask-size: 56px 56px; clip-path: inset(0 0 100% 100%); } }
+#wipe.w-tube i:first-child { background: #020c0a; animation-name: tube-t !important; bottom: 50%; } #wipe.w-tube i:nth-child(2) { background: #020c0a; animation-name: tube-b !important; top: 50%; }
+#wipe.w-tube i { box-shadow: 0 0 0 3px #7dffbf; }
+@keyframes tube-t { 0%, 25% { transform: none; } 100% { transform: translateY(-104%); } }
+@keyframes tube-b { 0%, 25% { transform: none; } 100% { transform: translateY(104%); } }
+#wipe.w-iris i:first-child { background: conic-gradient(#2f56a8, #7a5bb8, #b98a56, #d9b676, #3f8f86, #2f56a8); animation-name: iris !important; mask: radial-gradient(circle, transparent var(--open), #000 calc(var(--open) + .5%)); }
+#wipe.w-iris i:nth-child(2) { display: none; }
+@property --open { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@keyframes iris { 0%, 20% { --open: 0%; } 100% { --open: 100%; } }
+#wipe.w-eye i { background: #1b1650; }
+#wipe.w-eye i:first-child { clip-path: ellipse(120% 70% at 50% -20%); animation-name: lid-t !important; } #wipe.w-eye i:nth-child(2) { clip-path: ellipse(120% 70% at 50% 120%); animation-name: lid-b !important; }
+@keyframes lid-t { 0%, 25% { transform: none; } 100% { transform: translateY(-55%); } }
+@keyframes lid-b { 0%, 25% { transform: none; } 100% { transform: translateY(55%); } }
+
+/* Pages belong to their universe too */
+.menus:not([data-place=town]) #screen.dim { background: var(--plate); }
+
+@media (hover: hover) {
+  .card:not(:disabled):hover, .btn:hover { transform: translateY(-2px); }
+}
+.btn:active, .card:not(:disabled):active { transform: translateY(1px) scale(.988); }
+.page .cards > *, .page .list > * { animation: rise .34s var(--out) backwards; }
+.still .page :is(.cards, .list) > * { animation: none; }
+:is(.cards, .list) > :nth-child(2) { animation-delay: .04s; } :is(.cards, .list) > :nth-child(3) { animation-delay: .08s; } :is(.cards, .list) > :nth-child(4) { animation-delay: .12s; }
+:is(.cards, .list) > :nth-child(5) { animation-delay: .16s; } :is(.cards, .list) > :nth-child(n+6) { animation-delay: .2s; }
+
+/* Rewards */
+.show { position: relative; display: grid; place-items: center; height: 0; }
+.show:is(.s-pot, .s-chest, .s-level, .s-secret, .s-set) { height: 116px; }
+.show .bit { position: absolute; width: 13px; height: 13px; border-radius: 3px; background: var(--h); opacity: 0; animation: fling .8s .55s var(--out); }
+.show.s-level .bit { border-radius: 50%; background: var(--bright); }
+@keyframes fling { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(200deg); } }
+.show .half { position: absolute; width: 88px; height: 104px; }
+.show .l { clip-path: polygon(0 0, 46% 0, 56% 26%, 42% 48%, 57% 72%, 48% 100%, 0 100%); animation: quake .5s, crack-l .5s .5s var(--out) both; transform: translateX(-20px) rotate(-16deg); }
+.show .r { clip-path: polygon(46% 0, 100% 0, 100% 100%, 48% 100%, 57% 72%, 42% 48%, 56% 26%); animation: quake .5s, crack-r .5s .5s var(--out) both; transform: translateX(20px) rotate(16deg); }
+@keyframes quake { 20%, 60% { transform: rotate(-5deg); } 40%, 80% { transform: rotate(5deg); } 0%, 100% { transform: none; } }
+@keyframes crack-l { from { transform: none; } } @keyframes crack-r { from { transform: none; } }
+.chest { position: relative; width: 104px; height: 84px; }
+.chest i { position: absolute; left: 0; right: 0; background: linear-gradient(#2a3448, #171e2c); box-shadow: inset 0 0 0 4px var(--gold), 0 12px 30px -10px #000; }
+.chest .box { bottom: 0; height: 48px; border-radius: 4px 4px 10px 10px; } .chest .box::after { content: ''; position: absolute; left: 50%; top: -6px; width: 18px; height: 22px; margin-left: -9px; border-radius: 4px; background: var(--gold-lit); }
+.chest .lid { top: 0; height: 38px; border-radius: 30px 30px 4px 4px; transform-origin: 0 100%; transform: rotate(-24deg); animation: lid .5s .45s var(--spring) backwards; }
+@keyframes lid { from { transform: none; } }
+.show .medal { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: var(--gold); box-shadow: inset 0 0 0 4px var(--gold-lit), 0 0 50px rgba(240, 216, 166, .4); animation: slam .5s var(--spring) backwards; } .show .medal b { font: 400 56px/1 var(--display); color: var(--on-gold); }
+.peep { width: 150px; height: 84px; background: #efe8ff; clip-path: ellipse(50% 46%); display: grid; place-items: center; animation: peep .7s .15s var(--out) backwards; }
+.peep i { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(#120d3c 34%, #f2a71b 36%); animation: glance 1.4s .7s; }
+@keyframes peep { from { clip-path: ellipse(50% 0%); } } @keyframes glance { 25%, 40% { transform: translateX(-34px); } 60%, 75% { transform: translateX(34px); } }
+.set { display: flex; flex-wrap: wrap; justify-content: center; } .set span { width: 78px; animation: stamp .4s calc(.1s * var(--k)) var(--spring) backwards; }
+:is(.epic, .legend) ~ .loot { position: relative; isolation: isolate; }
+:is(.epic, .legend) ~ .loot::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 420px; height: 420px; margin: -210px; background: repeating-conic-gradient(rgba(185, 168, 255, .34) 0 12deg, transparent 0 24deg); mask: radial-gradient(#000 20%, transparent 66%); animation: spin 14s linear infinite; }
+.legend ~ .loot::before { background: repeating-conic-gradient(rgba(255, 211, 107, .5) 0 9deg, transparent 0 18deg); }
+@keyframes spin { to { transform: rotate(1turn); } }
+.show.legend ~ .loot .loot-item { animation: turn-over .9s .2s var(--out) backwards; }
+@keyframes turn-over { from { transform: perspective(700px) rotateY(180deg) scale(.7); opacity: 0; } }
