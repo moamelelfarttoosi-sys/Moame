@@ -11,6 +11,7 @@
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
+<canvas id="frame" aria-hidden="true"></canvas>
 
 <main id="stage" hidden>
   <canvas id="field" role="img" aria-label="Playfield"></canvas>
@@ -24,6 +25,7 @@
     <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M17 5v14"/></svg></button>
     <button id="heat"><i></i><span id="h-heat">Heat</span></button>
     <div id="h-fx"></div>
+    <ul id="h-perks" class="build" aria-label="Your abilities"></ul>
   </div>
   <div id="intro" hidden><b></b><span></span><p></p><em></em></div>
 </main>
@@ -31,6 +33,7 @@
 <header id="head" hidden></header>
 <div id="screen"></div>
 <dialog id="dialog"></dialog>
+<div id="wipe" aria-hidden="true"><i></i><i></i><b></b></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="boot" role="status"><b>BrickMania</b><i></i><p>Lighting the kiln</p></div>
 <noscript>BrickMania needs JavaScript.</noscript>

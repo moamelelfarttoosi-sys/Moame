@@ -6,12 +6,17 @@ import { GLAZES } from '../data/bricks.js';
 import { THEMES, rgba, mix } from './theme.js';
 import { Sprites, shardTint, roundRect, makeCanvas, drawIcon } from './sprites.js';
 import { Particles } from './particles.js';
-import { drawBoss } from './bosses.js';
+import { UNIVERSES } from '../data/universes.js';
+import { SURPRISES } from '../game/surprises.js';
+import { PERKS } from '../data/perks.js';
+import { QUIPS } from '../data/quips.js';
+import { drawGuests, drawTreat, drawSpot, drawCompass, drawBanner, drawHurtBoss, updateBoom, HOLD } from './spectacle.js';
 
 const TAU = Math.PI * 2;
 const GAP = 3;
 const MATTER = { ice: 'glass', prism: 'glass', stone: 'heavy', iron: 'heavy', steel: 'heavy', chest: 'heavy', phase: 'energy', energy: 'energy', magnet: 'energy', repel: 'energy', switch: 'energy' };
-const TIERS = { 2: 'Double', 3: 'Triple', 4: 'Super', 6: 'Mega', 8: 'Legendary' }; // named multiplier steps
+// Named multiplier steps and how grand each one is.
+const TIERS = { 2: ['Double', 0], 3: ['Triple', 0], 4: ['Amazing combo', 1], 6: ['Unstoppable', 2], 8: ['Legendary', 3] };
 
 const ECHO = { a: '#d8f8ff', b: '#5cc8ee' };
 export function drawBall(g, sprites, x, y, r, hot, trail) {
@@ -76,11 +81,18 @@ export class Renderer {
     this.scale = 1;
     this.shakeOn = true;
     this.calm = false;
-    this.reset(0);
+    this.reset(0, 'town');
   }
 
-  reset(world) {
+  reset(world, universe = 'town') {
     this.world = world;
+    this.uni = UNIVERSES[universe];
+    this.slow = 0; // seconds of slow motion left, for the rarest moments
+    this.streak = 0; // perfect strikes in a row
+    this.bossT = 0;
+    this.boom = null;
+    this.party = 0;
+    this.icons = [];
     this.fx.clear();
     this.trails = new Map();
     this.shake = 0;
@@ -116,8 +128,17 @@ export class Renderer {
     if (this.shakeOn) this.shake = Math.min(18, Math.max(this.shake, n));
   }
 
-  say(text, color = '#fff1d9', size = 72) {
-    this.banner = { text, color, size, t: 0 };
+  // Big words. A grander one is never cut short by a lesser one.
+  say(text, color = '#fff1d9', size = 72, tier = 0, about = '') {
+    const b = this.banner;
+    if (b && b.tier > tier && b.t < HOLD[b.tier] - 0.35) return;
+    this.banner = { text, color, size, tier, about, t: 0 };
+    if (tier === 3 && !this.calm) this.slow = 0.55;
+  }
+
+  // Everything this universe breaks into, thrown from one place.
+  burstAll(x, y, n = 3) {
+    for (let i = 0; i < n; i++) this.fx.burst(this.uni.burst, { x: x + (Math.random() - 0.5) * 80, y: y + (Math.random() - 0.5) * 50, w: 60, h: 40 }, [GLAZES[i % 6], this.uni.accent, '#fff1d9'], 1.6);
   }
 
   light(x, y, r, life = 0.5) {
@@ -131,7 +152,7 @@ export class Renderer {
       case 'break': {
         const b = e.brick;
         if (MATTER[b.type]) fx.matter(MATTER[b.type], b, shardTint(b), e.src === 'blast' ? 1.5 : 1);
-        else fx.burst(this.shards, b, shardTint(b), e.src === 'blast' ? 1.5 : 1);
+        else fx.burst(this.shards === 'shards' ? this.uni.burst : this.shards, b, shardTint(b), e.src === 'blast' ? 1.5 : 1);
         if (b.gilt) fx.sparks(b.x, b.y, '#ffe08a', 8, 320);
         if (sim.mania > 0) fx.sparks(b.x, b.y, '#ffd36b', 5, 380);
         this.light(b.x, b.y, 90, 0.4);
@@ -148,7 +169,8 @@ export class Renderer {
       case 'score': fx.points(e.x, e.y, e.pts); break;
       case 'combo': {
         const color = ['#fff1d9', '#fff1d9', '#ffe08a', '#ffc23d', '#ff9a3a', '#ff9a3a', '#ff6a8a', '#ff6a8a', '#ffd36b'][e.mult];
-        this.say(TIERS[e.mult] ? `${TIERS[e.mult]} ×${e.mult}` : `×${e.mult}`, color, 50 + e.mult * 6);
+        const [word, tier] = TIERS[e.mult] ?? ['', 0];
+        this.say(`${word} ×${e.mult}`.trim(), color, 50 + e.mult * 6, tier);
         if (TIERS[e.mult]) fx.ring(e.x, e.y, 60 + e.mult * 26, color, 0.5, 4 + e.mult);
         if (e.mult >= 6) fx.sparks(e.x, e.y, color, 10 + e.mult * 2, 480);
         break;
@@ -156,7 +178,9 @@ export class Renderer {
       case 'swing': this.swingT = 0; break;
       case 'struck': {
         const color = e.perfect ? '#ffe08a' : '#fff1d9';
-        fx.text(e.x, e.y - 30, e.perfect ? 'Perfect' : 'Strike', color, e.perfect ? 32 : 24, 0.75);
+        this.streak = e.perfect ? this.streak + 1 : 0;
+        if (this.streak === 3) this.say('Perfect hits ×3', '#ffe08a', 58, 2);
+        fx.text(e.x, e.y - 30, e.perfect ? 'Perfect hit' : 'Strike', color, e.perfect ? 32 : 24, 0.75);
         fx.ring(e.x, e.y, e.perfect ? 92 : 58, color, 0.35, e.perfect ? 9 : 6);
         fx.sparks(e.x, e.y, color, e.perfect ? 18 : 9, 420);
         this.kick(e.perfect ? 5 : 3);
@@ -180,7 +204,10 @@ export class Renderer {
       case 'gild': for (const [x, y] of e.to) fx.sparks(x, y, '#ffe08a', 4, 150); fx.ring(e.x, e.y, 125, '#ffd36b', 0.5, 7); break;
       case 'switch': this.say('Steel released', '#8ff0e0', 56); fx.ring(e.x, e.y, 420, '#8ff0e0', 0.7, 10); this.kick(6); break;
       case 'flight': fx.text(e.x, e.y - 74, `${e.n} in one trip  +${e.pts}`, e.n >= 15 ? '#ffd36b' : '#fff1d9', Math.min(34, 20 + e.n * 0.5), 1.3); break;
-      case 'chain': fx.text(e.x, Math.max(70, e.y - 40), `Chain ×${e.n}  +${e.pts}`, '#ffb36b', Math.min(38, 22 + e.n * 0.6), 1.2); break;
+      case 'chain':
+        if (e.n >= 20) this.say('Chain reaction', '#ffb36b', 78, 3, `${e.n} bricks`);
+        else if (e.n >= 12) this.say('Chain reaction', '#ffb36b', 66, 2, `${e.n} bricks`);
+        fx.text(e.x, Math.max(70, e.y - 40), `Chain ×${e.n}  +${e.pts}`, '#ffb36b', Math.min(38, 22 + e.n * 0.6), 1.2); break;
       case 'explode':
         fx.ring(e.x, e.y, e.r * 1.25, '#ffd36b', 0.42, 12);
         fx.sparks(e.x, e.y, '#ff9a3a', 16, 480);
@@ -202,6 +229,7 @@ export class Renderer {
       case 'power': {
         const p = POWERUPS[e.kind];
         fx.ring(e.x, e.y, 60, p.bad ? '#ff6a4a' : '#fff1d9', 0.4, 6);
+        this.icons.push({ kind: e.kind, x: e.x, y: e.y - 20, bad: p.bad, t: 0 });
         fx.text(e.x, e.y - 34, p.name, p.bad ? '#ff8a6a' : '#fff1d9', 26, 1.1);
         break;
       }
@@ -220,7 +248,7 @@ export class Renderer {
         fx.ring(e.x2, e.y2, 56, '#b9a8ff', 0.4, 8);
         break;
       case 'hoopGet': fx.sparks(e.x, e.y, '#ffd36b', 26, 420); fx.text(e.x, e.y - 40, 'Gold hoop', '#ffd36b', 28, 1.2); break;
-      case 'secret': fx.sparks(e.x, e.y, '#ffd36b', 22, 380); fx.text(e.x, e.y, 'Secret', '#ffd36b', 28, 1.2); break;
+      case 'secret': fx.sparks(e.x, e.y, '#ffd36b', 22, 380); this.say('Secret discovered', '#ffd36b', 54, 1); break;
       case 'regrow': fx.ring(e.x, e.y, 40, '#ff6a3a', 0.5, 5); fx.sparks((e.x + e.fx) / 2, (e.y + e.fy) / 2, '#ff8a4a', 6, 140); break;
       case 'strike':
         this.bolt = { x: e.x, y: e.y, t: 0 };
@@ -229,24 +257,46 @@ export class Renderer {
         this.kick(5);
         break;
       case 'bossHit': fx.sparks(e.x, e.y, '#ffd36b', 12, 360); this.kick(4); break;
-      case 'bossPhase': this.kick(12); fx.ring(e.x, e.y, 300, '#fff1d9', 0.6, 14); break;
+      case 'bossPhase': this.quip(sim, 1); this.kick(12); fx.ring(e.x, e.y, 300, '#fff1d9', 0.6, 14); break;
       case 'bossDown':
         this.kick(18);
-        for (let i = 0; i < 6; i++) fx.shatter(e.x + (Math.random() - 0.5) * 140, e.y + (Math.random() - 0.5) * 80, 70, 50, ['#c4683f', '#f2a71b', '#7a1c18', '#f3dcb8'], 2);
-        fx.ring(e.x, e.y, 460, '#ffd36b', 0.9, 24);
+        this.boom = { x: e.x, y: e.y, t: 0, next: 0 };
+        this.quip(sim, 2);
         this.light(e.x, e.y, 700, 1.6);
         break;
       case 'shotDown': fx.shatter(e.x, e.y, 20, 20, e.kind === 'rock' ? ['#a88b78', '#6d4a3c'] : ['#d8fbff', '#ff9fb0'], 0.8); break;
       case 'crack': fx.shatter(e.x, e.y, 40, 14, [this.skin.a, this.skin.b], 0.9); this.kick(9); break;
       case 'shatter': fx.shatter(e.x, e.y, e.w, 18, [this.skin.a, this.skin.b], 1.6); fx.shatter(e.x, e.y, e.w, 18, [this.skin.a, this.skin.b], 1.2); break;
       case 'beam': this.kick(8); this.light(e.x, H / 2, 420, 0.5); break;
-      case 'lose': this.kick(11); break;
+      case 'lose': this.kick(11); this.streak = 0; break;
+      case 'surprise': this.say(SURPRISES[e.id].name, this.uni.accent, 54, 1, SURPRISES[e.id].about); fx.ring(e.x, e.y, 130, this.uni.accent, 0.6, 8); break;
+      case 'treat':
+        this.burstAll(e.x, e.y, 2);
+        fx.sparks(e.x, e.y, '#ffd23f', 26, 460);
+        this.say(e.kind === 'clock' ? '+5 seconds' : 'Golden!', '#ffd23f', 62, e.kind === 'clock' ? 1 : 2);
+        break;
+      case 'borrow': this.burstAll(e.x, e.y, 2); this.say(PERKS[e.id].name, '#ff9adb', 60, 2, PERKS[e.id].about); break;
+      case 'met':
+        if (e.k === 'cat') { for (let i = 0; i < 5; i++) fx.add({ kind: 'star', x: e.x, y: e.y - 20, vx: (i - 2) * 46, vy: -150, drag: 2, va: 2, s: 9, life: 1, color: '#ff9fb0' }); fx.text(e.x, e.y - 50, 'Prrt?', '#ffd0a0', 26, 1.4); }
+        else { fx.burst('petals', { x: e.x, y: e.y, w: 60, h: 60 }, ['#e5482d', '#fff1d9'], 1); fx.ring(e.x, e.y, 80, '#fff1d9', 0.4, 8); }
+        break;
+      case 'lit': fx.ring(e.x, e.y, 60, '#fff0be', 0.35, 6); break;
+      case 'corners': this.say('Four corners', '#ffd23f', 70, 3, 'The whole wall turns to gold'); fx.ring(e.x, e.y, 460, '#ffd23f', 0.9, 14); break;
+      case 'cannon': this.say('Cannonball', '#ffb36b', 76, 3); fx.ring(e.x, e.y, 420, '#ffb36b', 0.7, 20); this.kick(16); break;
+      case 'won': {
+        this.party = 1.1;
+        const pure = !sim.stats.livesLost && !sim.cfg.timeIsWin;
+        if (sim.boss) this.say(pure ? 'Untouched' : 'Boss down', this.uni.accent, 80, 3);
+        else if (pure) this.say('Perfect run', '#ffd36b', 78, 3, 'Not a ball lost');
+        else this.say(sim.cfg.timeIsWin ? 'Time!' : 'Wall down', this.uni.accent, 74, 2);
+        break;
+      }
       case 'breach': this.kick(16); this.say('Breached', '#ff8a6a', 72); break;
-      case 'board': this.say(sim.boss ? sim.boss.def.name : sim.board.twist?.name ?? `Wall ${e.n}`, '#fff1d9', 60); break;
+      case 'board': this.bossT = 0; this.say(sim.boss ? sim.boss.def.name : sim.board.twist?.name ?? `Wall ${e.n}`, '#fff1d9', 60); break;
       case 'door': fx.ring(e.x, e.y, 90, '#ffd36b', 0.8, 8); fx.text(e.x, e.y - 40, 'A way in', '#ffd36b', 28, 1.8); this.light(e.x, e.y, 260, 1); break;
       case 'room': fx.clear(); this.trails.clear(); this.flash = 0.5; this.say(e.name, '#ffd36b', 58); break;
-      case 'roomEnd': fx.clear(); this.trails.clear(); this.say(e.cleared ? 'Room cleared' : 'Back outside', e.cleared ? '#ffd36b' : '#fff1d9', 58); break;
-      case 'solved': fx.ring(e.x, e.y, 420, '#8ff0e0', 0.9, 12); fx.sparks(e.x, e.y, '#8ff0e0', 40, 520); this.say('That’s it!', '#8ff0e0', 64); break;
+      case 'roomEnd': fx.clear(); this.trails.clear(); this.say(e.cleared ? 'Room cleared' : 'Back outside', e.cleared ? '#ffd36b' : '#fff1d9', 58, e.cleared ? 2 : 0); break;
+      case 'solved': fx.ring(e.x, e.y, 420, '#8ff0e0', 0.9, 12); fx.sparks(e.x, e.y, '#8ff0e0', 40, 520); this.say('That’s it!', '#8ff0e0', 64, 2); break;
       case 'mirror': fx.bolt(e.x, e.y, e.x2, e.y2, '#d8fbff', 0.22); break;
       case 'guardDown': this.say('Open!', '#8ff0e0', 56); fx.ring(e.x, e.y, 220, '#8ff0e0', 0.6, 10); break;
       case 'guardUp': fx.ring(e.x, e.y, 130, '#ff8a6a', 0.5, 8); break;
@@ -256,21 +306,38 @@ export class Renderer {
     }
   }
 
+  quip(sim, i) {
+    const line = QUIPS[sim.boss?.id]?.[i];
+    if (line) this.speech = { line, t: 0 };
+  }
+
   update(dt) {
     this.t += dt;
+    const was = this.bossT;
+    this.bossT += dt;
+    if (was < 0.5 && this.bossT >= 0.5) this.landed = false;
+    if (this.speech && (this.speech.t += dt) > 2.8) this.speech = null;
+    updateBoom(this, dt);
+    if (this.party > 0) { // the universe celebrates in its own material
+      const n = Math.floor(this.party / 0.12);
+      this.party -= dt;
+      if (Math.floor(this.party / 0.12) !== n) this.burstAll(80 + Math.random() * (W - 160), 160 + Math.random() * 480, this.calm ? 1 : 2);
+    }
+    for (const i of this.icons) i.t += dt;
+    if (this.icons[0]?.t > 0.7) this.icons.shift();
     this.swingT += dt;
     this.fx.update(dt);
     this.shake *= Math.exp(-9 * dt);
     if (this.shake < 0.2) this.shake = 0;
     this.flash = Math.max(0, this.flash - dt * 1.4);
-    if (this.banner && (this.banner.t += dt) > 1) this.banner = null;
+    if (this.banner && (this.banner.t += dt) > HOLD[this.banner.tier]) this.banner = null;
     if (this.bolt && (this.bolt.t += dt) > 0.3) this.bolt = null;
     this.lights = this.lights.filter(l => (l.t += dt) < l.life);
   }
 
   // `lead` is simulated time not yet stepped; balls are drawn that far ahead.
   draw(sim, lead) {
-    const { g } = this;
+    const { g, fx } = this;
     const s = this.scale;
     this.maniaGlow += ((sim.mania > 0 ? 1 : 0) - this.maniaGlow) * 0.1;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -290,12 +357,20 @@ export class Renderer {
     this.drawBricks(sim);
     this.drawEnts(sim);
     if (sim.boss) {
-      drawBoss(g, sim.boss);
+      drawHurtBoss(this, sim);
+      if (this.landed === false && this.bossT < 1.2) { // it lands
+        this.landed = true;
+        this.kick(12);
+        fx.ring(sim.boss.x, sim.boss.y + 50, 260, '#fff1d9', 0.5, 12);
+        this.quip(sim, 0);
+      }
     }
     if (sim.descend || sim.cfg.endless) this.drawLine();
     this.drawTrails(sim, lead);
     if (sim.mods.dark || sim.boss?.def.dark) this.drawDark(sim, sim.boss ? 0.62 : 0.93);
-    if (this.banner) this.drawBanner(); // under the ball and drops, which must stay visible
+    if (this.banner) drawBanner(this); // under the ball and drops, which must stay visible
+    drawGuests(this, sim);
+    if (sim.compass > 0) drawCompass(this, sim);
     this.drawPickups(sim);
     this.drawHazards(sim);
     this.drawDecks(sim);
@@ -330,7 +405,30 @@ export class Renderer {
     this.drawAim(sim);
     this.fx.draw(g, false);
     this.fx.draw(g, true);
+    for (const i of this.icons) { // what you caught, held up for a moment
+      const f = i.t / 0.7;
+      g.save();
+      g.globalAlpha = 1 - f ** 3;
+      g.translate(i.x, i.y - 60 - f * 46);
+      const k = 1 + Math.sin(Math.min(1, f * 2.4) * Math.PI) * 0.5;
+      g.scale(k, k);
+      g.beginPath();
+      g.arc(0, 0, 21, 0, TAU);
+      g.fillStyle = i.bad ? '#8f2a20' : POWERUPS[i.kind].color;
+      g.fill();
+      g.lineWidth = 3;
+      g.strokeStyle = '#fff1d9';
+      g.stroke();
+      drawIcon(g, i.kind, 12, '#ffffff');
+      g.restore();
+    }
+    if (this.speech && sim.boss) this.drawSpeech(sim.boss);
     if (this.bolt) this.drawBolt();
+    if (sim.frozen > 0) { // time has stopped, and looks it
+      g.strokeStyle = `rgba(170,235,255,${Math.min(0.7, sim.frozen)})`;
+      g.lineWidth = 14;
+      g.strokeRect(0, 0, W, H);
+    }
     if (this.flash > 0) {
       g.fillStyle = `rgba(255,236,190,${this.flash * 0.6})`;
       g.fillRect(-20, -20, W + 40, H + 40);
@@ -344,7 +442,7 @@ export class Renderer {
       const w = b.w - GAP;
       const h = b.h - GAP;
       const born = Math.min(1, b.bornT * 5);
-      const img = sprites.brick(b.type, b.color, Math.ceil(b.hp), b.max, w, h);
+      const img = sprites.brick(b.type, b.color, Math.ceil(b.hp), b.max, w, h, this.uni.brick);
       const k = (0.6 + 0.4 * born) * (b.hitT < 0.1 ? 1 - (0.1 - b.hitT) * 1.1 : 1);
       g.globalAlpha = b.ghost ? 0.16 : born;
       if (b.type === 'phase' && !b.ghost) g.globalAlpha = 0.72 + 0.28 * Math.sin(b.t * 5);
@@ -380,6 +478,7 @@ export class Renderer {
         g.lineWidth = 2.5;
         g.stroke();
       }
+      if (b.treat) drawTreat(this, b, w, h);
       if (b.hitT < 0.09) {
         g.globalAlpha = 0.6 * (1 - b.hitT / 0.09);
         roundRect(g, b.x - (w * k) / 2, b.y - (h * k) / 2, w * k, h * k, 6);
@@ -388,6 +487,29 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
+  }
+
+  drawSpeech(b) {
+    const { g, speech: s } = this;
+    const a = Math.min(1, s.t * 6, (2.8 - s.t) * 4);
+    g.save();
+    g.globalAlpha = a;
+    g.font = '700 23px Outfit, sans-serif';
+    const w = g.measureText(s.line).width + 36;
+    const x = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, b.x));
+    const y = b.y + (b.r || b.h / 2) + 62;
+    roundRect(g, x - w / 2, y - 24, w, 44, 12);
+    g.fillStyle = '#fff1d9';
+    g.fill();
+    g.beginPath();
+    g.moveTo(b.x - 11, y - 23);
+    g.lineTo(b.x + 11, y - 23);
+    g.lineTo(b.x, y - 40);
+    g.fill();
+    g.fillStyle = '#3a1216';
+    g.textAlign = 'center';
+    g.fillText(s.line, x, y + 6);
+    g.restore();
   }
 
   drawGlass(sim) {
@@ -430,6 +552,8 @@ export class Renderer {
     };
     for (const e of sim.ents) {
       if (e.k === 'wind') streaks(e.y0, e.y1, e.ax);
+      else if (e.k === 'spot') drawSpot(this, e);
+      else if (e.moon) this.drawMoon(e);
       else if (e.k === 'well') {
         const c = THEMES[this.world].light;
         for (let i = 0; i < 4; i++) {
@@ -449,6 +573,22 @@ export class Renderer {
     }
     if (sim.mods.tide && sim.started) streaks(80, 860, sim.tide);
     if (sim.boss?.gust) streaks(330, 860, sim.boss.gust);
+  }
+
+  drawMoon(e) {
+    const { g } = this;
+    const k = Math.min(1, e.t * 2, (e.ends - e.t) * 2);
+    g.save();
+    g.globalAlpha = 0.5 * k;
+    g.drawImage(this.sprites.glow('#fff0c0'), e.x - 150, e.y - 150, 300, 300);
+    g.globalAlpha = 0.85 * k;
+    g.beginPath();
+    g.arc(e.x, e.y, 46 * k, 0, TAU);
+    g.fillStyle = '#fff6d8';
+    g.fill();
+    g.fillStyle = 'rgba(210,190,140,.55)';
+    for (const [x, y, r] of [[-14, -10, 9], [16, 8, 12], [-6, 20, 6]]) { g.beginPath(); g.arc(e.x + x * k, e.y + y * k, r * k, 0, TAU); g.fill(); }
+    g.restore();
   }
 
   drawEnts(sim) {
@@ -823,23 +963,4 @@ export class Renderer {
     g.stroke();
   }
 
-  drawBanner() {
-    const { g, banner: b } = this;
-    const inn = Math.min(1, b.t / 0.14);
-    const out = b.t > 0.7 ? (b.t - 0.7) / 0.3 : 0;
-    g.save();
-    g.translate(W / 2, 640);
-    g.scale(1.5 - inn * 0.5 + out * 0.15, 1.5 - inn * 0.5 + out * 0.15);
-    g.globalAlpha = Math.min(inn, 1 - out);
-    g.font = `400 ${b.size}px "Bowlby One", sans-serif`;
-    const fit = Math.min(1, (W - 60) / g.measureText(b.text).width);
-    g.scale(fit, fit);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(28,6,12,.85)';
-    g.fillText(b.text, 0, b.size * 0.07);
-    g.fillStyle = b.color;
-    g.fillText(b.text, 0, 0);
-    g.restore();
-  }
 }

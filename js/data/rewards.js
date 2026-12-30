@@ -44,8 +44,9 @@ export const ACHIEVEMENTS = [
   { id: 'duel', cat: 'competition', name: 'Settled', about: 'Win a duel from a code', n: 1, of: s => s.stats.duels, pay: 40 },
   { id: 'room', cat: 'exploration', name: 'Mind the gap', about: 'Clear a secret room', n: 1, of: s => s.stats.roomClears, pay: 40 },
   { id: 'my1', cat: 'exploration', name: 'On a hunch', about: 'Find the secret of a Daily Mystery', n: 1, of: s => s.stats.mysteries, pay: 30 },
+  { id: 'gold', cat: 'exploration', name: 'While it shines', about: 'Break 10 golden bricks', n: 10, of: s => s.stats.golds, pay: 50 },
   { id: 'my7', cat: 'exploration', name: 'Seventh sense', about: 'Find seven Daily Mystery secrets', n: 7, of: s => s.stats.mysteries, pay: 80 },
-  { id: 'hidden', cat: 'exploration', name: 'Nothing gets past you', about: 'Find every hidden thing', n: 5, of: s => s.secrets, pay: 200 },
+  { id: 'hidden', cat: 'exploration', name: 'Nothing gets past you', about: 'Find every hidden thing', n: 8, of: s => s.secrets, pay: 200 },
   { id: 'e1', cat: 'seasonal', name: 'In season', about: 'Clear an event stage', n: 1, of: s => s.stats.eventWins, pay: 20 },
   { id: 'track', cat: 'seasonal', name: 'All the way', about: 'Finish an event track', n: 1, of: s => s.tracks, pay: 100 },
 ];

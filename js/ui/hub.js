@@ -15,7 +15,8 @@ import { eventOn, eventOrder } from '../meta/progress.js';
 import { levelOf } from '../meta/level.js';
 import { timing } from '../meta/coach.js';
 import { weekIndex, weekStart, daysBetween, shortDate, left } from '../meta/dates.js';
-import { fmt, esc, plural, clockTime, icon, star, stars, gems, xpTag, pay, art, artFill, portrait, spec, claim, meter, tag, empty, top, tabs, task, rarity, sourceOf } from './kit.js';
+import { fmt, esc, plural, clockTime, icon, star, stars, gems, xpTag, pay, art, diorama, artFill, portrait, spec, claim, meter, tag, empty, top, tabs, task, rarity, sourceOf } from './kit.js';
+import { universeOf } from '../data/universes.js';
 
 const untilMidnight = () => {
   const now = new Date();
@@ -105,7 +106,7 @@ export const HUB = {
         <button class="btn teal wide" data-go="daily">${wall ? `Wall cleared${d.streak.n > 1 ? `, streak ${d.streak.n}` : ''}. ${d.solved[today] ? 'Mystery solved' : 'Try the mystery'}` : 'Daily wall and mystery'}</button></section>
       ${shelf(save, today)}
       ${eventBanner(save, today)}
-      <section class="strip" aria-label="Game modes">${MODE_STRIP.map(([name, go, id, c, s]) => `<button class="mini ${c}" ${s ? spec(s) : `data-go="${go}"`}>${art('mode', id, 150, 72)}<b>${name}</b></button>`).join('')}</section>
+      <section class="strip" aria-label="Game modes">${MODE_STRIP.map(([name, go, id, c, s]) => `<button class="mini ${c}" ${s ? spec(s) : `data-go="${go}"`}>${diorama(universeOf(id), id, 150, 72)}<b>${name}</b></button>`).join('')}</section>
       <section class="glance panel" aria-label="Your progress">${facts.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}<p>${recent ? `Latest achievement: <b>${recent.name}</b>` : 'Clear a stage to earn your first achievement.'}</p></section>
     </div>`;
   },

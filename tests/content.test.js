@@ -82,7 +82,7 @@ test('time attack adds walls and ends on the clock', () => {
 });
 
 test('endless gets harder until it ends', () => {
-  const s = buildSession({ mode: 'endless' });
+  const s = buildSession({ mode: 'endless', seed: 1 });
   s.sim.rng = makeRng(9);
   playBot(s.sim, { seconds: 900 });
   assert.equal(s.sim.state, 'lost');

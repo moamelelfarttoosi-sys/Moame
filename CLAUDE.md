@@ -12,20 +12,21 @@ Guidance for AI assistants (Claude Code and others) working in this repository.
 
 ```
 index.html          page shell: canvases, HUD, header, screen container, dialog
-css/                style.css imports tokens, base, components, screens, play
+css/                style.css imports tokens, base, components, screens, play, universes
 docs/DESIGN.md      how play works, navigation, visual system, reward systems, what is not included
 docs/ROADMAP.md     checklist against the product vision: what is built, partly built, missing or blocked
 fonts/              Bowlby One and Outfit (OFL), served locally
 js/main.js          App: loop, navigation, dialogs, claims, layout, current run
 js/core/            constants, collision primitives, seeded RNG, save data
-js/data/            content: levels, secret rooms, pars, modes, run abilities, mysteries, bricks, power-ups, daily tasks, weekly contests, events, items, achievements
+js/data/            content: levels, secret rooms, pars, modes, run abilities, mysteries, bricks, power-ups, daily tasks, weekly contests, events, items, achievements, universes, boss lines
 js/game/sim.js      the simulation (no DOM, audio or clock access)
 js/game/boss.js     boss definitions and attacks
 js/game/chaos.js    Chaos Run: stages, offers and the saved run
+js/game/surprises.js  unexpected events, one pool per mode, and hidden combinations
 js/game/session.js  mode spec -> Sim config; finished Sim -> result
 js/game/bot.js      automatic player: weekly rivals and tests
 js/meta/            dates, levels, progress rules and claims, results advice, duel codes, weekly rivals
-js/render/          renderer, sprites, particles, bosses, backdrops, title wall
+js/render/          renderer, spectacle (big words, guests, boss damage), sprites, materials, particles, bosses, universes (living backdrops), scene (town backdrop, field frame), title wall
 js/audio/audio.js   synthesised effects and the music sequencer
 js/ui/              kit (components), art, hub and screens (pages, dialogs), HUD, input, preview, share picture
 tests/              node tests, helpers, browser tests
@@ -56,6 +57,9 @@ There is no linter, formatter or type-checker.
 - Days are local `YYYY-MM-DD` strings; use `js/meta/dates.js` for arithmetic.
 - Colours, sizes and durations come from `css/tokens.css`.
 - Never show invented players or rankings: bots are labelled as bots.
+- A mode's look and sound come from its universe in `js/data/universes.js`. A new mode needs an entry there and a line in `HOME`.
+- A surprise may only help the player. It needs a test of its trigger and its outcome.
+- Animations hidden at rest: the base CSS state is always the finished one, because reduced motion turns every animation off.
 - Use `sim.rng`, not `Math.random`, for anything that affects play.
 - The playfield is always 720 × 960 logical units; only the renderer knows about pixels.
 - Level rows are 12 characters, or 6 that are mirrored. Codes are in `js/data/bricks.js`.

@@ -344,7 +344,7 @@ export class Progress extends Save {
     const marks = marksOf(s, t);
     t.runs++;
     t.time += result.time;
-    for (const k of ['bricks', 'touches', 'shards', 'powerups', 'manias', 'livesLost', 'explosions', 'hoops', 'secrets', 'crits', 'relics', 'strikes', 'swings', 'perfects', 'edges', 'falls', 'catches']) t[k] += s[k];
+    for (const k of ['bricks', 'touches', 'shards', 'powerups', 'manias', 'livesLost', 'explosions', 'hoops', 'secrets', 'crits', 'relics', 'strikes', 'swings', 'perfects', 'edges', 'falls', 'catches', 'cats', 'golds', 'surprises']) t[k] += s[k];
     for (const [k] of MARKS) t[k] = Math.max(t[k], s[k]);
     t.bestScore = Math.max(t.bestScore, result.score);
     if (spec.mode === 'endless') t.bestDepth = Math.max(t.bestDepth, s.depth);
@@ -459,6 +459,9 @@ export class Progress extends Save {
       this.note(`Won a duel with ${result.duel.name}`);
     }
     if (t.secrets >= 8) found('potter');
+    if (s.cats) found('cat');
+    if (s.corners) found('corners');
+    if (s.cannon) found('cannon');
     if (['770', '777'].includes(String(result.score).slice(-3))) found('lucky');
 
     const g = this.grant({ shards, xp });

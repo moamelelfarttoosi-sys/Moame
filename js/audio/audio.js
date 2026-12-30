@@ -13,6 +13,14 @@ const TRACKS = {
   7: { bpm: 108, root: 50, scale: 'phryg', chords: [0, 1, 5, 0], swing: 0.18 },
   8: { bpm: 90, root: 48, scale: 'dorian', chords: [0, 5, 10, 3], swing: 0 },
   9: { bpm: 132, root: 52, scale: 'majorPent', chords: [0, 5, 7, 0], swing: 0.06 },
+  // The universes. `lead` is the instrument of the tune, `beat` a sound of the place.
+  ascent: { bpm: 94, root: 50, scale: 'majorPent', chords: [0, 7, 9, 5], swing: 0, lead: 'flute' },
+  clockwork: { bpm: 120, root: 48, scale: 'dorian', chords: [0, 0, 5, 7], swing: 0, lead: 'chime', beat: 'tick' },
+  carnival: { bpm: 138, root: 50, scale: 'dorian', chords: [0, 7, 0, 5], swing: 0.22, lead: 'organ', beat: 'oompah' },
+  office: { bpm: 106, root: 53, scale: 'majorPent', chords: [0, 4, 9, 7], swing: 0.24, lead: 'pluck', beat: 'pencil' },
+  phosphor: { bpm: 124, root: 45, scale: 'minorPent', chords: [0, 0, 3, 10], swing: 0, lead: 'square', beat: 'scan' },
+  glasshouse: { bpm: 84, root: 52, scale: 'majorPent', chords: [0, 9, 5, 7], swing: 0, lead: 'chime' },
+  tent: { bpm: 88, root: 47, scale: 'phryg', chords: [0, 1, 0, 10], swing: 0.16, lead: 'harp' },
   boss: { bpm: 134, root: 45, scale: 'phryg', chords: [0, 0, 1, 5], swing: 0 },
 };
 const hz = m => 440 * 2 ** ((m - 69) / 12);
@@ -27,6 +35,8 @@ export class AudioEngine {
     this.track = null;
     this.step = 0;
     this.nextT = 0;
+    this.rate = 1; // hurries when the clock runs low
+    this.voice = 'glaze'; // what plain bricks are made of
     this.timer = null;
   }
 
@@ -159,6 +169,33 @@ export class AudioEngine {
     return hz(t.root + 24 + octave * 12 + s[((i % s.length) + s.length) % s.length] + 12 * Math.floor(i / s.length));
   }
 
+  // The tune's instruments.
+  lead(kind, f, gain, at, out) {
+    if (kind === 'flute') { this.tone(f, 0.34, { gain: gain * 1.5, attack: 0.05, at, out }); this.noise(0.12, { freq: f * 2, q: 6, gain: gain * 0.5, at, out }); }
+    else if (kind === 'chime') { this.tone(f * 2, 0.7, { gain: gain * 0.8, at, out }); this.tone(f * 5.43, 0.22, { gain: gain * 0.24, at, out }); }
+    else if (kind === 'organ') for (const k of [1, 2, 3]) this.tone(f * k, 0.16, { type: 'triangle', gain: (gain * 0.9) / k, attack: 0.012, at, out });
+    else if (kind === 'pluck') this.tone(f, 0.16, { type: 'triangle', gain: gain * 1.9, at, out, lp: 2200 });
+    else if (kind === 'square') this.tone(f, 0.12, { type: 'square', gain: gain * 0.5, at, out, lp: 3200 });
+    else if (kind === 'harp') { this.tone(f, 0.6, { type: 'triangle', gain: gain * 1.4, at, out }); this.tone(f * 2, 0.3, { gain: gain * 0.4, at: at + 0.01, out }); }
+    else this.ping(f, gain, 0.2, at, out);
+  }
+
+  // Breaking the material this universe is built from. The tune still climbs
+  // with the combo; only the instrument changes.
+  smash(f) {
+    ({
+      glaze: () => { this.ping(f, 0.15, 0.24); this.noise(0.11, { freq: 2600, to: 1300, q: 0.8, gain: 0.13 }); },
+      stone: () => { this.tone(f / 2, 0.2, { type: 'triangle', gain: 0.24 }); this.noise(0.18, { type: 'lowpass', freq: 1100, to: 260, gain: 0.26 }); },
+      brass: () => { this.tone(f, 0.5, { gain: 0.13 }); this.tone(f * 1.52, 0.34, { gain: 0.07 }); this.tone(f * 4.1, 0.14, { gain: 0.05 }); this.noise(0.03, { freq: 5200, gain: 0.12 }); },
+      paper: () => { this.noise(0.13, { freq: 4800, to: 2200, q: 0.6, gain: 0.24 }); this.tone(f, 0.12, { type: 'triangle', gain: 0.2 }); },
+      onyx: () => { this.tone(f / 4, 0.24, { type: 'triangle', to: f / 6, gain: 0.3 }); this.ping(f * 1.5, 0.08, 0.3); this.noise(0.12, { freq: 1500, to: 500, gain: 0.18 }); },
+      pencil: () => { this.noise(0.08, { freq: 3400, to: 5200, q: 3, gain: 0.24 }); this.tone(f, 0.14, { type: 'triangle', gain: 0.17, lp: 2400 }); },
+      blip: () => { this.tone(f, 0.1, { type: 'square', to: f * 1.5, gain: 0.07, lp: 4200 }); this.tone(f * 2, 0.05, { type: 'square', gain: 0.03, at: 0.05, lp: 4200 }); },
+      glass: () => { this.ping(f * 2, 0.11, 0.5); this.tone(f * 3, 0.3, { gain: 0.04, at: 0.03 }); this.noise(0.09, { freq: 6400, to: 3600, q: 1.4, gain: 0.11 }); },
+      harp: () => { this.tone(f, 0.55, { type: 'triangle', gain: 0.2 }); this.tone(f * 2.01, 0.4, { gain: 0.08, at: 0.02 }); },
+    })[this.voice]?.();
+  }
+
   // ---- Effects ----
   sound(name, e = {}) {
     if (!this.ctx || this.ctx.state !== 'running' || this.vol.sfx <= 0) return;
@@ -176,12 +213,21 @@ export class AudioEngine {
       },
       grip: () => this.tone(240, 0.12, { type: 'triangle', to: 160, gain: 0.2 }),
       launch: () => { this.tone(220, 0.16, { type: 'triangle', to: 520, gain: 0.2 }); },
+      surprise: () => { this.noise(0.4, { type: 'lowpass', freq: 500, to: 5200, gain: 0.1 }); run([4, 9, 7, 12], 0.08, 0.14, 0.5); },
+      treat: () => run([7, 9, 12, 14, 16], 0.05, 0.16, 0.5),
+      borrow: () => run([0, 5, 2, 9, 7, 14], 0.06, 0.15, 0.5),
+      met: () => { if (e.k === 'cat') { this.tone(520, 0.3, { type: 'triangle', to: 780, gain: 0.16, attack: 0.05 }); this.tone(780, 0.26, { type: 'triangle', to: 480, gain: 0.14, attack: 0.04, at: 0.24 }); } else { this.noise(0.08, { freq: 2600, gain: 0.3 }); run([5, 9], 0.06, 0.14, 0.4); } },
+      corners: () => run([0, 4, 7, 12, 16, 19], 0.09, 0.18, 0.9),
+      cannon: () => { this.noise(1, { type: 'lowpass', freq: 2200, to: 50, gain: 0.5 }); this.tone(90, 0.9, { to: 28, gain: 0.5 }); },
+      lit: () => this.ping(this.note(9), 0.12, 0.35),
+      epic: () => run([0, 4, 7, 11, 12], 0.05, 0.14, 0.5),
+      legendary: () => { run([0, 4, 7, 9, 12, 16, 19], 0.07, 0.17, 0.9); this.tone(this.note(0, -2), 1.4, { type: 'sawtooth', gain: 0.1, lp: 900, attack: 0.05 }); },
+      bossIn: () => { this.tone(70, 0.9, { type: 'sawtooth', to: 48, gain: 0.2, lp: 500 }); this.noise(0.6, { type: 'lowpass', freq: 600, to: 70, gain: 0.45, at: 0.7 }); },
       hit: () => { this.ping(this.note(2) * vary, 0.1, 0.1); this.noise(0.05, { freq: 3200, gain: 0.07 }); },
       break: () => {
         // Notes climb with the combo, folding back after two octaves.
         const n = (e.combo ?? 0) % 12;
-        this.ping(this.note(n) * vary, 0.15, 0.24);
-        this.noise(0.11, { freq: 2600 * vary, to: 1300, q: 0.8, gain: 0.13 });
+        this.smash(this.note(n) * vary);
       },
       clink: () => this.ping(1500 * vary, 0.06, 0.16),
       pure: () => this.ping(this.note(7), 0.09, 0.2),
@@ -291,7 +337,7 @@ export class AudioEngine {
       return;
     }
     if (this.nextT < c.currentTime) this.nextT = c.currentTime + 0.06;
-    const len = 60 / track.bpm / 4;
+    const len = 60 / (track.bpm * this.rate) / 4;
     while (this.nextT < c.currentTime + 0.16) {
       const swing = this.step % 2 ? track.swing * len : 0;
       this.playStep(track, this.step, this.nextT + swing - c.currentTime, len);
@@ -319,9 +365,13 @@ export class AudioEngine {
     if (h(s + (bar % 2) * 16, 10) < 3 + x * 4 && (s % 2 === 0 || x > 0.5)) {
       const deg = h(s * 3 + (bar % 2) * 48 + 7, scale.length + 2);
       const m = t.root + 24 + scale[deg % scale.length] + 12 * Math.floor(deg / scale.length);
-      this.ping(hz(m), 0.05 + 0.02 * x, 0.2, at, out);
+      this.lead(t.lead, hz(m), 0.05 + 0.02 * x, at, out);
       this.tone(hz(m), 0.16, { gain: 0.03, at, out: this.echo });
     }
+    if (t.beat === 'tick' && s % 2 === 0) this.tone(s % 4 ? 1900 : 2500, 0.025, { type: 'square', gain: 0.022, at, out, lp: 5000 });
+    if (t.beat === 'oompah' && s % 4 === 2) for (const n of [0, 7]) this.tone(hz(t.root + chord + 12 + n), 0.07, { type: 'triangle', gain: 0.07, at, out });
+    if (t.beat === 'pencil' && [2, 3, 6, 10, 11, 14].includes(s)) this.noise(0.05, { freq: 5200, q: 2, gain: 0.03, at, out });
+    if (t.beat === 'scan' && s === 0 && bar % 2) this.tone(200, len * 14, { type: 'sawtooth', to: 1400, gain: 0.014, at, out, lp: 1500 });
     if (x > 0.15) {
       if (s % 8 === 0 || (x > 0.75 && s % 4 === 0)) this.tone(120, 0.16, { to: 42, gain: 0.34, at, out });
       if (s === 4 || s === 12) this.noise(0.12, { freq: 1700, q: 0.7, gain: 0.08 + 0.05 * x, at, out });

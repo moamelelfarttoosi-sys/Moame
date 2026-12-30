@@ -1,5 +1,6 @@
 // Everything the menus draw rather than write. A screen puts down
 // <canvas data-art="kind" data-id="..."> and paintArt fills it in.
+import { drawCat } from '../render/spectacle.js';
 import { BRICKS, GLAZES, parseCode, expandRow } from '../data/bricks.js';
 import { POWERUPS } from '../data/powerups.js';
 import { ITEM } from '../data/items.js';
@@ -67,7 +68,8 @@ export function drawPortrait(g, avatar, frame, x, y, size) {
       g.translate(0, r * 0.2);
       g.scale(r / 118, r / 118);
       drawBoss(g, { ...still, id });
-    } else drawIcon(g, kind, r * 0.56, '#fff1d9');
+    } else if (kind === 'cat') drawCat(g, -r * 0.18, r * 0.12, r * 0.72, 1, 0);
+    else drawIcon(g, kind, r * 0.56, '#fff1d9');
   }
   g.restore();
 }

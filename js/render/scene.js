@@ -273,9 +273,11 @@ export function paintScene(g, w, h, world) {
 
 // Glazed frame around the playfield, on the same canvas as the scene. An arena
 // cosmetic recolours it; the silhouettes always belong to the world.
-export function paintFrame(g, r, world, arena = {}) {
-  const t = { ...THEMES[world], ...(arena.frame ? { frame: arena.frame } : {}) };
-  const ground = arena.f ?? [mix(t.field, t.layers[1], 0.5), t.field];
+// `place` is a universe with its own field and frame. The ground of the field
+// lets a little of the living backdrop through when `open` is below 1.
+export function paintFrame(g, r, world, arena = {}, place = {}, open = 1) {
+  const t = { ...THEMES[world], ...(place.frame ? { frame: place.frame } : {}), ...(arena.frame ? { frame: arena.frame } : {}) };
+  const ground = arena.f ?? place.field ?? [mix(t.field, t.layers[1], 0.5), t.field];
   const b = Math.max(6, r.w * 0.016);
   g.fillStyle = 'rgba(12,2,6,.35)';
   g.beginPath();
@@ -297,8 +299,12 @@ export function paintFrame(g, r, world, arena = {}) {
   const f = g.createLinearGradient(0, r.y, 0, r.y + r.h);
   f.addColorStop(0, ground[0]);
   f.addColorStop(1, ground[1]);
+  g.clearRect(r.x, r.y, r.w, r.h);
+  g.globalAlpha = open;
   g.fillStyle = f;
   g.fillRect(r.x, r.y, r.w, r.h);
+  g.globalAlpha = 1;
+  if (place.field) return;
   // Faint silhouettes inside the field keep it part of the world.
   g.save();
   g.beginPath();

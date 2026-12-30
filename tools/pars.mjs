@@ -8,7 +8,7 @@ import { LEVELS } from '../js/data/levels.js';
 import { makeRng } from '../js/core/rng.js';
 import { playBot } from '../js/game/bot.js';
 
-const SEEDS = 7;
+const SEEDS = 25;
 if (isMainThread) {
   const n = availableParallelism();
   const pars = [];
@@ -26,6 +26,7 @@ if (isMainThread) {
     for (let i = 0; i < SEEDS; i++) {
       const s = buildSession({ mode: 'classic', level });
       s.sim.rng = makeRng(i * 77 + 5);
+      s.sim.surprise = s.sim.corners = null; // surprises may help, but a star never needs one
       playBot(s.sim, { seconds: 400, strike: 0.3 }); // some Strikes, as a learning player would
       if (s.sim.state === 'won') wins.push(resultOf(s).score);
     }

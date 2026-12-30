@@ -39,7 +39,10 @@ Move the paddle as the ball lands and the shot will curve. Land it on the very m
 - **Every week:** a competition with its own rules, ranked against five bots that really play the same wall
 - **Every two weeks:** one of five events (Frostfall, Neon Overdrive, Treasure Hunt, Cosmic Frontier, Championship Season), each with its own mechanic, five stages, missions and a reward track
 - **Duels:** a finished run becomes a short code; a friend enters it and plays the same wall against your score
-- Levels, 39 achievements, four secrets, and a collection of 66 paddles, balls, shatter effects, arenas, portraits, frames and titles, all earned by playing
+- **Chaos Run:** twelve random walls and four bosses, choosing an ability after each stage
+- **Daily Mystery:** a wall with one rule nobody tells you
+- **A different place for every mode:** its own moving scenery, brick material, music, sounds and curtain, with surprises that only ever help
+- Levels, 47 achievements, eight secrets, and a collection of 74 paddles, balls, shatter effects, arenas, portraits, frames and titles, all earned by playing
 - 20 brick types, 14 power-ups, rotors, bumpers, portals, wind, gravity wells, darkness and sinking walls
 - Stars, statistics and high scores
 - Synthesised sound effects and adaptive music, with separate volumes

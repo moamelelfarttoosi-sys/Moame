@@ -1,5 +1,6 @@
 // Glazed-tile artwork, drawn once per type, colour, wear and scale, then cached.
 import { GLAZES } from '../data/bricks.js';
+import { MATERIALS } from './materials.js';
 import { mix, lighten, darken, rgba } from './theme.js';
 
 const BASE = {
@@ -18,29 +19,6 @@ export function makeCanvas(w, h) {
 export function roundRect(g, x, y, w, h, r) {
   g.beginPath();
   g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
-}
-
-function tile(g, w, h, color) {
-  const lip = h * 0.17;
-  roundRect(g, 0, 0, w, h, h * 0.2); // clay body
-  g.fillStyle = darken(color, 0.5);
-  g.fill();
-  roundRect(g, 0, 0, w, h - lip, h * 0.2); // glaze
-  const grad = g.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, lighten(color, 0.16));
-  grad.addColorStop(1, darken(color, 0.12));
-  g.fillStyle = grad;
-  g.fill();
-  g.save();
-  g.clip();
-  roundRect(g, h * 0.12, h * 0.1, w - h * 0.24, h * 0.17, h * 0.1); // light catching the top edge
-  g.fillStyle = 'rgba(255,255,255,.38)';
-  g.fill();
-  g.beginPath(); // pooled glaze
-  g.ellipse(w * 0.8, h * 0.8, w * 0.3, h * 0.28, 0, 0, Math.PI * 2);
-  g.fillStyle = rgba(darken(color, 0.3), 0.35);
-  g.fill();
-  g.restore();
 }
 
 function cracks(g, w, h, n) {
@@ -307,10 +285,10 @@ export class Sprites {
     return c;
   }
 
-  brick(type, color, hp, max, w, h) {
-    return this.get(`${type}${color}${hp}${w}x${h}`, w, h, g => {
+  brick(type, color, hp, max, w, h, material = 'glaze') {
+    return this.get(`${material}${type}${color}${hp}${w}x${h}`, w, h, g => {
       const base = type === 'clay' ? GLAZES[color] : type === 'ice' && hp < max ? '#4fa9b8' : BASE[type];
-      tile(g, w, h, base);
+      MATERIALS[material](g, w, h, base);
       if (!(type === 'ice' && hp < max)) GLYPH[type]?.(g, w, h);
       if (hp < max) cracks(g, w, h, Math.ceil(((max - hp) / max) * 6));
     });
@@ -329,7 +307,7 @@ export class Sprites {
 
   capsule(kind, def) {
     return this.get(`cap${kind}`, 52, 30, g => {
-      tile(g, 52, 30, def.color);
+      MATERIALS.glaze(g, 52, 30, def.color);
       if (def.bad) {
         g.strokeStyle = '#ff6a4a';
         g.lineWidth = 2;

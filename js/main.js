@@ -7,12 +7,14 @@ import { dayKey, weekIndex } from './meta/dates.js';
 import { buildSession, resultOf } from './game/session.js';
 import { MYSTERIES } from './data/mysteries.js';
 import { describe, stageOf } from './game/chaos.js';
-import { ITEM } from './data/items.js';
+import { ITEM, ITEMS } from './data/items.js';
 import { POWERUPS } from './data/powerups.js';
 import { LEVELS, worldOf } from './data/levels.js';
 import { Renderer } from './render/renderer.js';
 import { TitleWall } from './render/title.js';
-import { paintScene, paintFrame } from './render/scene.js';
+import { paintFrame } from './render/scene.js';
+import { Living } from './render/universes.js';
+import { UNIVERSES, universeOf } from './data/universes.js';
 import { AudioEngine } from './audio/audio.js';
 import { SCREENS, DIALOGS } from './ui/screens.js';
 import { chrome, fmt, plural, TAB_OF } from './ui/kit.js';
@@ -44,6 +46,8 @@ class App {
     }
     this.audio = new AudioEngine();
     this.renderer = new Renderer($('field'));
+    this.living = new Living($('scene'));
+    this.cards = []; // small living backdrops on the page
     this.hud = new Hud();
     this.layout = {};
     this.state = 'menu'; // menu | play | pause | result
@@ -72,6 +76,73 @@ class App {
     this.audio.setVolume(settings);
     this.renderer.setOptions(settings);
     this.renderer.setCosmetics(look);
+    this.living.calm = this.hud.calm = settings.calm;
+  }
+
+  // ---- Places ----
+  // Where we are: the run's universe, or the one the open page belongs to.
+  // A boss always has the theatre, dressed in the light of its district.
+  get place() {
+    const { session, sim, screen } = this;
+    if (session) {
+      if (sim.boss) return ['theatre', sim.boss.def.world, 1];
+      return [session.universe, session.world, session.universe === 'carnival' ? (session.cfg.seed % 9973) + sim.boardIndex : (session.cfg.seed ?? 1) % 9973];
+    }
+    const id = { chaos: 'carnival', daily: 'glasshouse', missions: 'office', bosses: 'theatre', lab: 'phosphor' }[screen] ?? 'town';
+    const today = this.save.today ?? dayKey();
+    return [id, screen === 'events' ? eventOn(today).event.world : worldOf(Math.min(LEVELS.length, this.save.data.unlocked) - 1), weekIndex(today) + 1];
+  }
+
+  scenery() {
+    const [id, world, seed] = this.place;
+    this.living.set(id, world, seed);
+    document.body.dataset.place = id;
+    this.living.draw();
+    this.cards = [...$('screen').querySelectorAll('[data-live]')].map((c, i) => {
+      const card = new Living(c);
+      const box = c.getBoundingClientRect();
+      card.calm = this.living.calm;
+      card.set(c.dataset.live, world, 11 + i);
+      Object.assign(card.s, { left: 0.7, done: 0.5, t: i * 3.1, depth: 14 });
+      card.resize(Math.round(box.width), Math.round(box.height), Math.min(1.5, devicePixelRatio || 1));
+      card.draw();
+      return card;
+    });
+    this.turn = 0;
+  }
+
+  // The field, its border and its ground, over the scenery.
+  paintField() {
+    const { fx, fy, fw, fh } = this.layout;
+    const c = $('frame');
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    c.width = Math.round(innerWidth * dpr);
+    c.height = Math.round(innerHeight * dpr);
+    if (!this.session) return;
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    const [id, world] = this.place;
+    paintFrame(g, { x: fx, y: fy, w: fw, h: fh }, world, ITEM[this.save.data.look.arena], UNIVERSES[id], 0.82);
+  }
+
+  // Dress everything for the place we are in, and let its curtain sweep away.
+  arrive(wipe = true) {
+    const [id, world] = this.place;
+    this.renderer.reset(this.sim ? this.session.world : world, id);
+    this.audio.voice = UNIVERSES[id].voice;
+    this.audio.rate = 1;
+    this.audio.play(this.sim?.boss ? 'boss' : UNIVERSES[id].field ? id : world);
+    this.scenery();
+    this.paintField();
+    if (wipe) this.wipe(id);
+  }
+
+  wipe(id) {
+    const el = $('wipe');
+    el.className = '';
+    void el.offsetWidth; // restarts the animation
+    el.lastElementChild.textContent = id === 'town' ? '' : UNIVERSES[id].name;
+    el.className = `w-${UNIVERSES[id].wipe}`;
   }
 
   // ---- Navigation ----
@@ -105,6 +176,7 @@ class App {
       this.resizeTitle();
     }
     paintArt(root);
+    this.scenery();
     const primary = root.querySelector('.go') ?? root.querySelector('[data-back]') ?? root.querySelector('button:not(:disabled)');
     clearTimeout(this.focusT);
     // A short wait stops a held Space from pressing the new screen's button.
@@ -152,12 +224,16 @@ class App {
   }
 
   // Report something handed over. Small sums get a line, anything more a dialog.
-  award(got, title, { always = false, note } = {}) {
+  award(got, title, { always = false, note, kind = 'gift', day } = {}) {
     if (!got) return;
     this.refresh();
     const big = always || got.items.length || got.levels.length || got.unlocked.length;
-    this.audio.sound(got.levels.length ? 'level' : big ? 'reveal' : 'claim');
-    if (big) this.open('reveal', { title, note, got });
+    // A whole kind of piece collected is worth its own moment.
+    const full = got.items.find(i => ITEMS.filter(o => o.kind === i.kind).every(o => this.save.data.owned[o.id]));
+    if (full) kind = 'set';
+    else if (got.levels.length && kind === 'gift') kind = 'level';
+    this.audio.sound(full || got.items.some(i => i.rarity === 'legend') ? 'legendary' : got.levels.length ? 'level' : big ? 'reveal' : 'claim');
+    if (big) this.open('reveal', { title: full ? 'Set complete' : title, note, got, kind, day });
     else this.toast(title, [got.shards && `${got.shards} shards`, got.xp && `${got.xp} XP`, got.eventXp && `${got.eventXp} event XP`].filter(Boolean).join(', '));
   }
 
@@ -166,7 +242,7 @@ class App {
     if (!got) return;
     this.refresh();
     this.audio.sound('secret');
-    this.open('reveal', { title: got.secret.name, note: got.secret.about, got });
+    this.open('reveal', { title: got.secret.name, note: got.secret.about, got, kind: 'secret' });
   }
 
   start(spec) {
@@ -180,12 +256,13 @@ class App {
     this.lowTime = null;
     this.input.cancel();
     $('stage').hidden = false;
-    this.renderer.reset(this.session.world);
+    delete $('stage').dataset.end;
     this.hud.reset(this.session);
     this.go('');
     this.audio.hush(false);
-    this.audio.play(this.sim.boss ? 'boss' : this.session.world);
     this.resize();
+    this.arrive();
+    if (this.sim.boss) this.audio.sound('bossIn');
     if (this.sim.draft) return this.draft(); // a run picked up where it was left
     this.showIntro();
     document.activeElement?.blur?.();
@@ -216,11 +293,11 @@ class App {
     this.last = 0;
     $('stage').classList.remove('idle');
     this.go('');
-    this.renderer.reset(session.world);
     sim.events.length = 0; // the card already says what comes next
     this.audio.sound('power');
-    this.audio.play(sim.boss ? 'boss' : session.world);
     this.resize();
+    this.arrive();
+    if (sim.boss) this.audio.sound('bossIn');
     this.showIntro();
     document.activeElement?.blur?.();
   }
@@ -235,6 +312,7 @@ class App {
     const touch = matchMedia('(pointer: coarse)').matches;
     const first = this.session.spec.mode === 'classic' && this.session.spec.level === 0;
     em.textContent = touch ? (first ? 'Drag to move, tap to launch' : 'Tap to launch. Strike: flick up, or tap with a second finger') : 'Click or press Space to launch';
+    el.dataset.kind = this.sim.boss ? 'boss' : '';
     this.renderer.teach = !first && this.save.data.stats.strikes < 3;
     el.hidden = false;
   }
@@ -286,8 +364,12 @@ class App {
     $('stage').classList.remove('idle');
     this.audio.hush(false);
     this.audio.play('menu');
+    this.audio.rate = 1;
+    delete $('stage').dataset.end;
     this.resize();
     this.go(this.origin ?? 'home');
+    this.paintField();
+    this.wipe('town');
   }
 
   // Note a run given up part-way, for the statistics.
@@ -481,11 +563,14 @@ class App {
     const { save } = this;
     save.roll(today);
     const { event } = eventOn(today);
-    if (kind === 'quest') this.award(save.claimQuest(id), id === 'all' ? 'All four tasks done' : 'Task claimed');
-    if (kind === 'day') this.award(save.claimDay(today), 'From the shelf', { always: true });
+    if (kind === 'quest') this.award(save.claimQuest(id), id === 'all' ? 'All four tasks done' : 'Task claimed', { kind: 'chest' });
+    if (kind === 'day') {
+      const day = save.calendar(today).at;
+      this.award(save.claimDay(today), 'From the shelf', { always: true, kind: 'pot', day });
+    }
     if (kind === 'mission') this.award(save.claimMission(event.id, id, today), 'Mission claimed');
-    if (kind === 'track') this.award(save.claimTrack(event.id, +id, today), event.name);
-    if (kind === 'tier') this.award(save.claimTier(weekIndex(today), id), 'Competition reward');
+    if (kind === 'track') this.award(save.claimTrack(event.id, +id, today), event.name, { kind: 'chest' });
+    if (kind === 'tier') this.award(save.claimTier(weekIndex(today), id), 'Competition reward', { kind: 'chest' });
   }
 
   submit(form) {
@@ -524,7 +609,6 @@ class App {
     const vw = innerWidth;
     const vh = innerHeight;
     const dpr = Math.min(2, devicePixelRatio || 1);
-    const world = this.session ? this.session.world : worldOf(Math.min(LEVELS.length, this.save.data.unlocked) - 1);
     const pad = getComputedStyle($('stage'));
     const [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(pad[`padding${k}`]));
     const side = Math.max(left, right);
@@ -542,16 +626,10 @@ class App {
 
     document.body.style.setProperty('--inset-x', `${side}px`);
 
-    const scene = $('scene');
-    scene.width = Math.round(vw * dpr);
-    scene.height = Math.round(vh * dpr);
-    const g = scene.getContext('2d');
-    g.scale(dpr, dpr);
-    paintScene(g, vw, vh, world);
-    if (this.session) {
-      paintFrame(g, { x: fx, y: fy, w: fw, h: fh }, world, ITEM[this.save.data.look.arena]);
-      this.renderer.resize(fw, fh, dpr);
-    }
+    this.living.resize(vw, vh, dpr);
+    if (this.session) this.renderer.resize(fw, fh, dpr);
+    this.scenery();
+    this.paintField();
     this.resizeTitle();
   }
 
@@ -571,6 +649,14 @@ class App {
       this.title.draw(ITEM[this.save.data.look.paddle], ITEM[this.save.data.look.trail]);
     }
     this.preview?.frame(dt);
+    this.living.frame(dt);
+    for (const c of this.cards) c.s.t += dt * (c.calm ? 0.35 : 1);
+    // One small backdrop is redrawn each frame, in turn, and only if on show.
+    const card = this.cards.length ? this.cards[++this.turn % this.cards.length] : null;
+    if (card) {
+      const r = card.canvas.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < innerHeight) card.draw();
+    }
     // House bots play their weekly runs in the gaps while a menu is open.
     if (this.state === 'menu' && now > 1500 && this.rivals.tick(weekIndex(this.save.today), 5) && this.screen === 'ranks' && !$('dialog').open) this.refresh();
     const { sim, renderer } = this;
@@ -581,7 +667,8 @@ class App {
       // The last hit plays out in slow motion.
       this.ease = Math.min(1, this.ease + dt * 0.9);
       if (renderer.stop > 0) renderer.stop -= dt; // a heavy hit holds the picture for a moment
-      else this.acc += dt * (over && this.endClock < 0.7 ? 0.35 : this.ease);
+      else this.acc += dt * (over && this.endClock < 0.7 ? 0.35 : renderer.slow > 0 ? 0.4 : this.ease);
+      if (renderer.slow > 0) renderer.slow -= dt;
       while (this.acc >= STEP) {
         sim.update(STEP);
         this.acc -= STEP;
@@ -589,6 +676,9 @@ class App {
       this.drain(sim);
       renderer.update(dt);
       this.hud.update(sim, dt);
+      const { fx: x, fy: y, fw: w, fh: h } = this.layout;
+      this.living.watch(sim, { x, y, w, h });
+      if (sim.cfg.timeIsWin) this.audio.rate = sim.timeLeft < 20 ? 1.12 : 1; // the music hurries with the clock
       this.audio.intensity = sim.mania > 0 ? 1 : Math.min(0.85, (sim.boss ? 0.6 : 0.3) + sim.combo / 40);
       if (sim.timeLeft !== null && sim.started && sim.timeLeft <= 10 && Math.ceil(sim.timeLeft) !== this.lowTime) {
         this.lowTime = Math.ceil(sim.timeLeft);
@@ -601,11 +691,23 @@ class App {
   }
 
   drain(sim) {
+    const { fx: x, fy: y, fw: w, fh: h } = this.layout;
     for (const e of sim.events) {
       this.renderer.handle(e, sim);
+      this.living.react(e, { x, y, w, h });
       this.audio.sound(e.t === 'power' && POWERUPS[e.kind].bad ? 'bad' : e.t === 'hoop' ? 'hoop' : e.t, e);
       if (e.t === 'solved') this.toast('You found it', MYSTERIES.find(m => m.id === e.id).says);
-      if (e.t === 'won' || e.t === 'lost') this.input.cancel();
+      if ((e.t === 'combo' && e.mult === 8) || (e.t === 'chain' && e.n >= 20)) this.audio.sound('legendary');
+      else if ((e.t === 'combo' && e.mult === 6) || (e.t === 'chain' && e.n >= 12)) this.audio.sound('epic');
+      if (e.t === 'won' || e.t === 'lost') {
+        this.input.cancel();
+        $('stage').dataset.end = e.t;
+      }
+      if (e.t === 'board' && !sim.draft && this.session.spec.id === 'gauntlet') { // the next boss brings its own light
+        this.scenery();
+        this.paintField();
+        this.audio.sound('bossIn');
+      }
     }
     sim.events.length = 0;
   }

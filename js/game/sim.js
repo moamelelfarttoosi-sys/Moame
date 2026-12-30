@@ -14,6 +14,7 @@ import { makeRow } from '../data/procgen.js';
 import { ROOMS, ROOM_TIME } from '../data/rooms.js';
 import { PERKS } from '../data/perks.js';
 import { createBoss } from './boss.js';
+import { makeSurprise, updateSurprises, openTreat, returnLoans, findCorners, checkCorners, checkCannon } from './surprises.js';
 
 const TAU = Math.PI * 2;
 // Bricks that hang on their own: they hold nothing up and never fall.
@@ -50,7 +51,7 @@ export class Sim {
       bricks: 0, touches: 0, maxCombo: 0, shards: 0, powerups: 0, manias: 0, livesLost: 0,
       explosions: 0, hoops: 0, secrets: 0, boards: 0, depth: 0,
       pures: 0, crits: 0, specials: 0, ices: 0, arcs: 0, relics: 0, portals: 0, kinds: {},
-      swings: 0, strikes: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0, rooms: 0, roomClears: 0, mystery: 0,
+      swings: 0, strikes: 0, perfects: 0, edges: 0, falls: 0, catches: 0, bestFlight: 0, bestChain: 0, bestRun: 0, rooms: 0, roomClears: 0, mystery: 0, surprises: 0, cats: 0, golds: 0, corners: 0, cannon: 0,
     };
 
     this.perks = { ...cfg.perks }; // abilities held in a Chaos Run
@@ -58,6 +59,10 @@ export class Sim {
     this.room = null; // the secret room being played, with the wall it interrupted
     this.hits = 0;
     this.mystery = cfg.mystery ? { id: cfg.mystery, solved: false, n: 0, t: 0 } : null;
+    this.guests = []; // passers-by: the cat, balloons, meteors
+    this.loans = []; // abilities borrowed for one stage
+    this.lift = this.frozen = this.compass = 0;
+    this.surprise = cfg.surprises ? makeSurprise(cfg.surprises, makeRng((cfg.seed ?? 1) + 77)) : null;
     const pw = this.paddleWidth();
     this.paddle = { x: W / 2, vx: 0, w: pw, baseW: pw, h: PADDLE_H, cracks: 0, healT: 0, hurtT: 0, chillT: 0, hitT: 9, swingT: 0, whiffT: 0 };
     this.flight = 0; // bricks broken since a ball last left the paddle
@@ -130,6 +135,8 @@ export class Sim {
     this.unsettled = false;
     if (!this.cfg.endless) this.findAnchors();
     if (this.mystery) this.setMystery();
+    this.guests.length = 0;
+    this.corners = this.cfg.surprises && !this.cfg.endless ? findCorners(this) : null;
     if (this.cfg.endless) this.fillEndless();
     this.total = this.bricks.filter(b => b.need).length;
     this.remaining = this.total;
@@ -729,6 +736,8 @@ export class Sim {
     this.addHeat(2.4 + this.mult() * 0.3);
     this.addScore((br.again ? br.pts / 2 : br.pts) * (br.gilt ? 3 : 1) * (this.perk('chain') && !BY_HAND.has(src) ? 2 : 1), br.x, br.y);
     this.clue('break', br, src, ball);
+    if (br.treat) openTreat(this, br);
+    if (this.corners) checkCorners(this, br);
     if (src === 'fall' && this.perk('debris')) this.queue.push({ t: 0.03, x: br.x, y: br.y, r: 62, n: 1 });
 
     if (br.type === 'powder') this.queue.push({ t: 0.07, x: br.x, y: br.y, r: 82, n: 2 });
@@ -981,6 +990,7 @@ export class Sim {
       return;
     }
     if (def.time) this.fx[kind] = def.time;
+    if (kind === 'giant' || kind === 'blast') checkCannon(this);
     if (kind === 'laser') this.laserT = 0;
     if (kind === 'shield') this.shield = Math.min(2, this.shield + 1);
     if (kind === 'life') this.lives++;
@@ -1349,10 +1359,18 @@ export class Sim {
     }
   }
 
+  // An extra ball for one flight, leaving upwards at an angle to `b`.
+  guestBall(b, a) {
+    const e = this.addBall({ ...b, id: nextId++, vy: -Math.abs(b.vy), charge: 1, crit: false, echo: true, landT: 9 });
+    this.turn(e, a);
+    this.steepen(e);
+  }
+
   // ---- Chaos Run ------------------------------------------------------------
 
   // Between stages: put abilities on offer and wait.
   offer(n) {
+    returnLoans(this);
     this.draft = this.cfg.run.offer(n, this.perks);
     this.endT = 0;
     this.balls.length = this.shots.length = this.beams.length = this.lasers.length = this.glass.length = 0;
@@ -1399,7 +1417,7 @@ export class Sim {
 
   enterRoom(door) {
     const wall = {};
-    for (const k of ['board', 'bricks', 'ents', 'scrollY', 'total', 'remaining', 'descend', 'hoop', 'hoopT', 'mods']) wall[k] = this[k];
+    for (const k of ['board', 'bricks', 'ents', 'scrollY', 'total', 'remaining', 'descend', 'hoop', 'hoopT', 'mods', 'corners']) wall[k] = this[k];
     wall.ents = wall.ents.filter(e => e !== door);
     this.stats.rooms++;
     this.shots.length = this.lasers.length = 0;
@@ -1602,7 +1620,7 @@ export class Sim {
       else if (!this.nextBoard()) return this.win();
     }
     if (this.timeLeft !== null && this.started) {
-      this.timeLeft -= dt;
+      if (!(this.frozen > 0)) this.timeLeft -= dt;
       if (this.timeLeft <= 0) {
         this.timeLeft = 0;
         if (this.cfg.timeIsWin) this.win();
@@ -1654,6 +1672,7 @@ export class Sim {
     this.dropLoose();
     this.updateChain(dt);
     this.updateMystery(dt);
+    if (this.started && !this.room) updateSurprises(this, dt);
     this.updatePickups(dt);
     this.updateShots(dt);
     if (this.state === 'play') {

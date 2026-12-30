@@ -520,6 +520,90 @@ const tests = {
     await p.context().close();
   },
 
+  async 'places: every mode has its own scenery, bricks, sound and curtain, which never blocks'() {
+    const p = await open(1000, 760, {}, RICH);
+    const specs = [{ mode: 'classic', level: 3 }, { mode: 'endless', seed: 2 }, { mode: 'time', seed: 2 }, { mode: 'chaos', seed: 2 }, { mode: 'boss', id: 'rime' }, { mode: 'challenge', id: 'sweep' }, { mode: 'lab', id: 'hole', seed: 2 }, { mode: 'daily', key: '2027-01-05' }, { mode: 'mystery', key: '2027-01-05' }];
+    const seen = [];
+    for (const spec of specs) {
+      seen.push(await A(p, async s => {
+        brickmania.quit();
+        brickmania.start(s);
+        const a = brickmania;
+        const top = document.elementFromPoint(500, 380); // what a tap would reach, with the curtain still drawn
+        const c = document.getElementById('scene');
+        const look = () => c.toDataURL('image/jpeg', 0.5);
+        const one = look();
+        a.act();
+        for (let i = 0; i < 8; i++) { a.living.s.t += 0.4; a.living.draw(); }
+        return { place: document.body.dataset.place, brick: a.renderer.uni.brick, voice: a.audio.voice, track: a.audio.track, wipe: document.getElementById('wipe').className, moves: look() !== one, free: !top.closest('#wipe'), started: a.sim.started };
+      }, spec));
+    }
+    for (const k of ['place', 'brick', 'voice', 'wipe']) assert.equal(new Set(seen.map(x => x[k])).size, specs.length, k);
+    for (const x of seen) assert.ok(x.moves && x.free && x.started, JSON.stringify(x));
+    await A(p, () => { brickmania.quit(); brickmania.go('modes'); });
+    assert.equal(await p.locator('[data-live]').count(), 8, 'every mode card is a window onto its place');
+    await p.context().close();
+  },
+
+  async 'surprises are announced, bosses arrive, suffer and fall, and reduced motion is kept'() {
+    const p = await open(1000, 760);
+    const said = await A(p, async () => {
+      const a = brickmania;
+      a.pause = () => {};
+      const out = {};
+      for (const [spec, ids] of [[{ mode: 'classic', level: 4 }, ['golden', 'cat']], [{ mode: 'endless', seed: 3 }, ['meteors', 'balloon']], [{ mode: 'time', seed: 5 }, ['freeze', 'hour', 'cuckoo']], [{ mode: 'chaos', seed: 9 }, ['mono', 'wild', 'troupe', 'moon']], [{ mode: 'boss', id: 'mason' }, ['roses', 'spotlight']], [{ mode: 'challenge', id: 'sweep' }, ['draft']], [{ mode: 'lab', id: 'hole', seed: 1 }, ['surge', 'slowlight']]]) {
+        a.start(spec);
+        const m = a.sim;
+        a.act();
+        if (m.timeLeft !== null) m.timeLeft = 80;
+        for (const id of ids) {
+          Object.assign(m.balls[0], { x: 360, y: 700, vx: 60, vy: -200 });
+          Object.assign(m.surprise, { pool: [id], last: '', t: 0 });
+          m.guests.length = 0;
+          a.renderer.banner = null;
+          m.update(1 / 120);
+          a.drain(m);
+          out[id] = a.renderer.banner?.text;
+          for (let i = 0; i < 90; i++) { m.update(1 / 120); a.drain(m); a.renderer.update(1 / 120); if (i % 9 === 0) a.renderer.draw(m, 0); }
+        }
+      }
+      return out;
+    });
+    assert.equal(Object.values(said).filter(Boolean).length, 16, JSON.stringify(said));
+    await A(p, () => { brickmania.start({ mode: 'boss', id: 'mason' }); brickmania.act(); });
+    await p.waitForFunction(() => /faster/.test(brickmania.renderer.speech?.line ?? ''));
+    await A(p, () => { const b = brickmania.sim.boss; b.hurt(10, b.x, b.y); });
+    await p.waitForFunction(() => /mortar/.test(brickmania.renderer.speech?.line ?? ''));
+    await A(p, () => { const b = brickmania.sim.boss; b.hurt(99, b.x, b.y); });
+    await p.waitForFunction(() => document.getElementById('stage').dataset.end === 'won' && brickmania.renderer.banner?.tier === 3);
+    await p.waitForSelector('.result', { timeout: 6000 });
+    await p.context().close();
+
+    const q = await open(390, 844, { reducedMotion: 'reduce', hasTouch: true });
+    await A(q, () => { brickmania.start({ mode: 'time', seed: 2 }); });
+    assert.deepEqual(await A(q, () => {
+      const a = brickmania;
+      a.living.wave(10, 10);
+      a.renderer.say('Test', '#fff', 60, 3);
+      return [document.getAnimations().length, getComputedStyle(document.getElementById('wipe')).visibility, a.living.calm, a.living.s.waves.length, a.renderer.slow, a.renderer.shakeOn];
+    }), [0, 'hidden', true, 0, 0, false]);
+    await q.context().close();
+  },
+
+  async 'rewards open in their own ways'() {
+    const p = await open(900, 700, {}, RICH);
+    const kind = () => A(p, () => document.querySelector('#dialog .show')?.className.match(/s-(\w+)/)?.[1]);
+    await click(p, '[data-claim=day]');
+    assert.equal(await kind(), 'pot');
+    await A(p, () => { brickmania.shut(); brickmania.discover('code'); });
+    assert.equal(await kind(), 'secret');
+    await A(p, () => { const a = brickmania; a.shut(); a.award({ shards: 5, xp: 0, items: [], levels: [4], unlocked: [], to: { level: 4 } }, 'Up'); });
+    assert.equal(await kind(), 'level');
+    await A(p, () => { const a = brickmania; a.shut(); a.save.data.owned = new Proxy({}, { get: () => 1 }); a.award({ shards: 0, xp: 0, items: [{ id: 'gold', kind: 'paddle', name: 'Gold', rarity: 'legend' }], levels: [], unlocked: [] }, 'x', { kind: 'chest' }); });
+    assert.deepEqual([await kind(), await p.locator('#dialog h2').textContent()], ['set', 'Set complete']);
+    await p.context().close();
+  },
+
   async 'heavy frames are cheap and memory is stable'() {
     const p = await open(1280, 800, {}, RICH);
     const cdp = await p.context().newCDPSession(p);
@@ -556,7 +640,24 @@ const tests = {
       return t.sort((x, y) => x - y)[Math.floor(t.length * 0.95)];
     });
     assert.ok(ms < 12, `95th percentile frame took ${ms.toFixed(1)} ms`);
-    return `heap ${a.toFixed(1)} to ${b.toFixed(1)} MB, 24-ball frame ${ms.toFixed(1)} ms`;
+    // Scenery, at the size of a desktop window.
+    const scenes = await A(p, async () => {
+      const out = {};
+      const probe = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+      const settle = () => { probe.drawImage(brickmania.living.canvas, 0, 0, 1, 1); probe.getImageData(0, 0, 1, 1); }; // waits until it is really painted
+      for (const [n, spec] of Object.entries({ town: { mode: 'classic', level: 3 }, ascent: { mode: 'endless', seed: 2 }, clockwork: { mode: 'time', seed: 2 }, carnival: { mode: 'chaos', seed: 2 }, theatre: { mode: 'boss', id: 'rime' }, office: { mode: 'challenge', id: 'sweep' }, phosphor: { mode: 'lab', id: 'hole' }, glasshouse: { mode: 'daily', key: '2027-01-05' }, tent: { mode: 'mystery', key: '2027-01-05' } })) {
+        brickmania.start(spec);
+        brickmania.living.draw();
+        settle();
+        const t0 = performance.now();
+        for (let i = 0; i < 12; i++) { brickmania.living.s.t += 0.03; brickmania.living.draw(); }
+        settle();
+        out[n] = (performance.now() - t0) / 12;
+      }
+      return out;
+    });
+    for (const [n, t] of Object.entries(scenes)) assert.ok(t < 16, `${n} scenery took ${t.toFixed(1)} ms`);
+    return `scenery ${Object.values(scenes).map(t => t.toFixed(1)).join(' ')} ms, heap ${a.toFixed(1)} to ${b.toFixed(1)} MB, 24-ball frame ${ms.toFixed(1)} ms`;
   },
 
   async 'sound starts on a gesture and volumes apply'() {
@@ -566,8 +667,11 @@ const tests = {
     await p.waitForFunction(() => brickmania.audio.ctx?.state === 'running');
     const errors = await A(p, async () => {
       const bad = [];
-      const names = ['wall', 'paddle', 'grip', 'launch', 'hit', 'break', 'clink', 'explode', 'fuse', 'power', 'bad', 'expire', 'shard', 'combo', 'ready', 'mania', 'maniaEnd', 'laser', 'shield', 'bumper', 'portal', 'hoop', 'hoopGet', 'secret', 'life', 'regrow', 'strike', 'crack', 'heal', 'shatter', 'shotDown', 'shoot', 'lay', 'flip', 'gust', 'beamWarn', 'beam', 'bossHit', 'bossPhase', 'bossDown', 'breach', 'lose', 'won', 'lost', 'star', 'board', 'click', 'back', 'buy', 'deny', 'time', 'pure', 'crit', 'arc', 'relic', 'milestone', 'snap', 'claim', 'reveal', 'level', 'swing', 'struck', 'echo', 'run', 'edge', 'collapse', 'catch', 'prism', 'gild', 'switch', 'flight', 'chain'];
+      const names = ['surprise', 'treat', 'borrow', 'met', 'corners', 'cannon', 'lit', 'epic', 'legendary', 'bossIn', 'wall', 'paddle', 'grip', 'launch', 'hit', 'break', 'clink', 'explode', 'fuse', 'power', 'bad', 'expire', 'shard', 'combo', 'ready', 'mania', 'maniaEnd', 'laser', 'shield', 'bumper', 'portal', 'hoop', 'hoopGet', 'secret', 'life', 'regrow', 'strike', 'crack', 'heal', 'shatter', 'shotDown', 'shoot', 'lay', 'flip', 'gust', 'beamWarn', 'beam', 'bossHit', 'bossPhase', 'bossDown', 'breach', 'lose', 'won', 'lost', 'star', 'board', 'click', 'back', 'buy', 'deny', 'time', 'pure', 'crit', 'arc', 'relic', 'milestone', 'snap', 'claim', 'reveal', 'level', 'swing', 'struck', 'echo', 'run', 'edge', 'collapse', 'catch', 'prism', 'gild', 'switch', 'flight', 'chain'];
       for (const n of names) { const v = brickmania.audio.voices; brickmania.audio.voices = 0; brickmania.audio.sound(n, { n: 8 }); if (!brickmania.audio.voices) bad.push(n); brickmania.audio.voices += v; }
+      for (const v of ['glaze', 'stone', 'brass', 'paper', 'onyx', 'pencil', 'blip', 'glass', 'harp']) { const a = brickmania.audio; a.voice = v; a.last = {}; a.voices = 0; a.sound('break', { combo: 1 }); if (!a.voices) bad.push(v); }
+      for (const [k, name] of ['ascent', 'clockwork', 'carnival', 'office', 'phosphor', 'glasshouse', 'tent'].entries()) { brickmania.audio.play(name); brickmania.audio.voices = 0; for (let s = 0; s < 32; s++) brickmania.audio.playStep.call(brickmania.audio, { bpm: 100, root: 50, scale: 'dorian', chords: [0], swing: 0, lead: ['flute', 'chime', 'organ', 'pluck', 'square', 'harp', ''][k] }, s, 0, 0.05); if (!brickmania.audio.voices) bad.push(name); }
+      brickmania.audio.voices = 0;
       return bad;
     });
     assert.deepEqual(errors, [], 'effects that made no sound');

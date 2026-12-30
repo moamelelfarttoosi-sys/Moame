@@ -50,6 +50,30 @@ Rules the browser tests check: text contrast of 4.5:1 (3:1 when large), touch ta
 
 Small rewards show a line at the top. A dialog opens only for a new piece, a level, an achievement or the daily shelf.
 
+### Places
+
+Each mode is a universe. `js/data/universes.js` names its colours, brick material, break style, voice and curtain; `js/render/universes.js` paints it; `css/universes.css` dresses its HUD.
+
+| Place | Mode | Bricks | What it reacts to |
+| --- | --- | --- | --- |
+| The town, ten palettes | Classic, events, weekly | Glazed clay | Heat, combos |
+| The Ascent | Endless | Cut stone | Rows climbed |
+| The Clockwork | Time attack | Brass and enamel | Time left |
+| The Paper Carnival | Chaos Run | Torn paper | A new collage each stage |
+| The Theatre | Every boss | Onyx | The boss, the crowd's mood |
+| The Drawing Office | Challenge | Blueprint | Progress |
+| The Phosphor Lab | Experimental | Lit screen | Combo |
+| The Glass Chapel | Daily wall | Stained glass | Progress lights the window |
+| The Fortune Teller's Tent | Daily Mystery | Card backs | Watches the ball; opens when the secret is out |
+
+Three canvases are stacked: the scenery (about 30 pictures a second, fewer on a slow machine), the frame and ground of the field (painted once), and the field itself. The ground covers 82% of the scenery, so the ball and bricks always stand out. Plain bricks keep their six colours in every material, because colour matters to play.
+
+### Surprises
+
+`js/game/surprises.js` holds them, with one pool per mode. The first comes after at least twelve seconds of play, the next at least twenty-four seconds later, and never the same one twice running. A surprise may help and may never cost anything: no lost points, balls or time. Third-star scores are measured without them. Weekly competitions, mysteries and missions with a special goal have none.
+
+Hidden combinations are in the same file. The game does not explain them beyond the hint on the secrets page.
+
 ## Reward systems
 
 All rules are in `js/meta/progress.js`; screens only read from it and call it.

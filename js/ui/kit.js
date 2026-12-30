@@ -26,6 +26,8 @@ export const pay = ({ shards, xp, item }) => `<span class="pay">${shards ? gems(
 
 export const art = (kind, id, w, h) => `<canvas data-art="${kind}" data-id="${id}" width="${w}" height="${h}" style="width:${w}px;height:${h}px" aria-hidden="true"></canvas>`;
 export const artFill = (kind, id, cls = '') => `<canvas data-art="${kind}" data-id="${id}" data-fit class="${cls}" aria-hidden="true"></canvas>`;
+// A small living backdrop with a mode's emblem in front of it.
+export const diorama = (universe, id, w, h) => `<span class="diorama"><canvas data-live="${universe}" aria-hidden="true"></canvas>${art('mode', id, w, h)}</span>`;
 export const portrait = (look, size) => art('portrait', `${look.avatar}/${look.frame}`, size, size);
 
 export const spec = s => `data-play='${esc(JSON.stringify(s))}'`;

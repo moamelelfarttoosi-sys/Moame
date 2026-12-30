@@ -11,6 +11,8 @@ import { CONTESTS } from '../data/weekly.js';
 import { weekIndex, mod } from '../meta/dates.js';
 import { makeBoard } from '../data/procgen.js';
 import { mysteryFor } from '../data/mysteries.js';
+import { POOLS } from './surprises.js';
+import { universeOf } from '../data/universes.js';
 import { makeRng, hashString } from '../core/rng.js';
 import { stageOf, offerOf, readRun, RUN_LENGTH, START_LIVES } from './chaos.js';
 
@@ -153,6 +155,10 @@ export const thisWeek = today => weekIndex(today);
 
 export function buildSession(spec) {
   const s = BUILD[spec.mode](spec);
+  const mode = spec.mode === 'duel' ? spec.base.mode : spec.mode;
+  // Competitions, missions with a special goal and mysteries keep to the wall.
+  if (POOLS[mode] && !(mode === 'challenge' && s.cfg.objective && s.cfg.objective.type !== 'clear')) s.cfg.surprises = mode;
+  s.universe = universeOf(mode, s.world);
   s.spec = spec;
   s.cfg.seed ??= randomSeed();
   s.sim = new Sim(s.cfg);

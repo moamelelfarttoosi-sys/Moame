@@ -18,7 +18,7 @@ The product vision, checked against what the code does. An interface alone never
 | One-trip and chain bonuses | Done | |
 | Chain bricks: powder, fuse, charged, prism, gilder, switch, lodestone, repeller | Done | Portals are part of the field, not bricks |
 | Undercutting and falling bricks | Done | |
-| Different break per material | Done | Clay, glass, heavy, energy; clay follows the chosen shatter effect |
+| Different break per material | Done | Special bricks break as glass, heavy or energy; plain ones as their universe's material, or as the chosen shatter effect |
 | Power-ups | Done | 14, with opposites that cancel |
 | Stages that teach one thing at a time | Done | The first seven |
 | Colour layouts designed for glaze runs | Partial | Most walls are still horizontal stripes; few make colour a puzzle |
@@ -37,6 +37,24 @@ The product vision, checked against what the code does. An interface alone never
 | Secret rooms | Done | One in each district, behind a secret brick |
 | Town map that changes as you play | Done | Lamps, road, light and bunting. Buildings are lit, not rebuilt |
 | Perfect Run, One Ball | Partial | One-life missions only |
+
+## Visual identity and surprises
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Each mode is its own place | Done | Nine universes in `js/data/universes.js`: scenery, brick material, break style, break sound, music, HUD and curtain. Weekly and event walls use the town's districts |
+| Living backdrops that react | Done | Combos, Perfect hits, chains, bosses, time left, rows climbed and progress |
+| Endless changes as you climb | Done | Seven layers from the roofs to beyond the map |
+| Time attack reacts to the clock | Done | Dial, gears, music tempo, stopped time |
+| Chaos Run places | Partial | A new collage every stage. Ability combinations have their own bolts and words, not their own scenery |
+| Boss entrances, lines, wear, destruction | Done | Ten bosses. One pattern of damage for all, painted over each |
+| Surprises | Done | 17 in nine pools; never in competitions, mysteries or special missions |
+| Hidden combinations | Done | Four corners, the giant powder ball, the kiln cat |
+| Graded words: plain, rare, epic, legendary | Done | Slow motion for legendary only |
+| Reward openings | Done | Pot, chest, level, secret and full set |
+| Mode cards with live scenery | Done | Previews of the place, not of a game in progress |
+| Reduced motion and calm effects | Done | No curtains, waves, shake or slow motion |
+| Look, sound and fairness judged by people | Not built | Screenshots, tests and bots only |
 
 ## Stage 3: Player identity
 

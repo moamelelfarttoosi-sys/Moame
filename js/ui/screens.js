@@ -6,18 +6,19 @@ import { mysteryFor } from '../data/mysteries.js';
 import { RUN_BOSSES } from '../game/chaos.js';
 import { BRICKS } from '../data/bricks.js';
 import { POWERUPS } from '../data/powerups.js';
-import { ITEM, RARITY } from '../data/items.js';
+import { ITEM, ITEMS, RARITY } from '../data/items.js';
 import { BOSSES, BOSS_ORDER } from '../game/boss.js';
 import { dailyFor, nextSpec } from '../game/session.js';
 import { levelOf } from '../meta/level.js';
 import { adviceFor, timing } from '../meta/coach.js';
 import { shortDate } from '../meta/dates.js';
 import { HUB } from './hub.js';
-import { fmt, plural, clockTime, icon, star, stars, gems, pay, art, spec, rarity, sourceOf, top } from './kit.js';
+import { fmt, plural, clockTime, icon, star, stars, gems, pay, art, diorama, spec, rarity, sourceOf, top } from './kit.js';
+import { universeOf } from '../data/universes.js';
 
 const best = n => (n ? `Best ${fmt(n)}` : 'Not played yet');
 const pips = n => `<span class="pips" role="img" aria-label="Difficulty ${n} of 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
-const modeCard = (c, attr, id, name, about, hard, reward, foot) => `<button class="card ${c}" ${attr}>${art('mode', id, 250, 120)}<h3>${name}</h3><p>${about}</p><dl><div><dt>Difficulty</dt><dd>${pips(hard)}</dd></div><div><dt>Rewards</dt><dd>${reward}</dd></div></dl><span class="foot">${foot}</span></button>`;
+const modeCard = (c, attr, id, name, about, hard, reward, foot) => `<button class="card ${c}" ${attr}>${diorama(universeOf(id), id, 250, 120)}<h3>${name}</h3><p>${about}</p><dl><div><dt>Difficulty</dt><dd>${pips(hard)}</dd></div><div><dt>Rewards</dt><dd>${reward}</dd></div></dl><span class="foot">${foot}</span></button>`;
 
 const build = held => { const list = Object.entries(held); return list.length ? `<ul class="build" aria-label="Your abilities">${list.map(([id, n]) => `<li class="k-${PERKS[id].kind}" title="${PERKS[id].about}">${PERKS[id].name}${n > 1 ? ` ×${n}` : ''}</li>`).join('')}</ul>` : ''; };
 
@@ -168,9 +169,20 @@ export const SCREENS = {
 // ---- Dialogs, shown over a page ----
 export const DIALOGS = {
   // Something was handed over: shards, experience, a piece, a level.
-  reveal(d, { title, note = '', got }) {
+  // Each kind of reward opens in its own way; the rarest piece sets the grade.
+  reveal(d, { title, note = '', got, kind = 'gift', day = 0 }) {
     const items = got.items ?? [];
-    return `<h2>${title}</h2>${note ? `<p>${note}</p>` : ''}<div class="loot">${items.map((i, k) => `<div class="loot-item ${i.rarity}" style="animation-delay:${0.15 + k * 0.12}s">${art('item', i.id, 180, 92)}<b>${i.name}</b><small>${RARITY[i.rarity]}</small></div>`).join('')}</div>
+    const grade = ['legend', 'epic', 'rare', 'common'].find(r => items.some(i => i.rarity === r)) ?? 'common';
+    const pieces = n => Array.from({ length: n }, (_, i) => `<i class="bit" style="--a:${Math.round((i / n) * 360)}deg;--d:${70 + ((i * 37) % 60)}px;--h:var(--c${i % 6})"></i>`).join('');
+    const act = {
+      pot: () => `<span class="half l">${art('pot', `${day}/now`, 88, 104)}</span><span class="half r">${art('pot', `${day}/now`, 88, 104)}</span>${pieces(12)}`,
+      chest: () => `<span class="chest"><i class="lid"></i><i class="box"></i></span>${pieces(9)}`,
+      level: () => `<span class="medal"><b>${got.to?.level ?? ''}</b></span>${pieces(14)}`,
+      secret: () => '<span class="peep"><i></i></span>',
+      set: () => `<span class="set">${ITEMS.filter(i => i.kind === items[0]?.kind).slice(0, 7).map((i, k) => `<span style="--k:${k}">${art('item', i.id, 88, 45)}</span>`).join('')}</span>`,
+      gift: () => pieces(8),
+    }[kind];
+    return `<div class="show s-${kind} ${grade}" aria-hidden="true">${act()}</div><h2>${title}</h2>${note ? `<p>${note}</p>` : ''}<div class="loot">${items.map((i, k) => `<div class="loot-item ${i.rarity}" style="animation-delay:${0.15 + k * 0.12}s">${art('item', i.id, 180, 92)}<b>${i.name}</b><small>${RARITY[i.rarity]}</small></div>`).join('')}</div>
       <p class="loot-pay">${pay(got)}</p>${got.levels?.length ? `<p class="secret"><b>Level ${got.to.level}</b>You have ${plural(levelOf(d.xp).into, 'XP', 'XP')} towards the next.</p>` : ''}${(got.unlocked ?? []).slice(0, 2).map(a => `<p class="secret"><b>${a.name}</b>${a.about}. ${a.pay} shards.</p>`).join('')}${got.unlocked?.length > 2 ? `<p class="note">And ${plural(got.unlocked.length - 2, 'more achievement')}, listed on your profile.</p>` : ''}
       <div class="stack">${items.length ? `<button class="btn go" data-act="wear" data-arg="${items[0].id}">Use ${ITEM[items[0].id].name}</button>` : ''}<button class="btn ${items.length ? '' : 'go'}" data-act="close">Close</button></div>`;
   },

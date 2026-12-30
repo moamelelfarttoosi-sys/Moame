@@ -1,5 +1,7 @@
 // The in-game HUD. Writes to the DOM only when a value has changed.
 import { POWERUPS } from '../data/powerups.js';
+import { LAYERS, layerAt } from '../data/universes.js';
+import { PERKS } from '../data/perks.js';
 import { fmt } from './kit.js';
 import { paintArt } from './art.js';
 
@@ -7,7 +9,7 @@ const $ = id => document.getElementById(id);
 
 export class Hud {
   constructor() {
-    this.el = Object.fromEntries(['h-label', 'h-title', 'h-score', 'h-mult', 'h-progress', 'h-lives', 'h-extra', 'h-heat', 'h-fx', 'heat'].map(k => [k, $(k)]));
+    this.el = Object.fromEntries(['h-label', 'h-title', 'h-score', 'h-mult', 'h-progress', 'h-lives', 'h-extra', 'h-heat', 'h-fx', 'h-perks', 'heat'].map(k => [k, $(k)]));
     this.bar = this.el['h-progress'].firstElementChild;
     this.fill = this.el.heat.firstElementChild;
     this.memo = {};
@@ -17,12 +19,18 @@ export class Hud {
     this.memo = {};
     this.session = session;
     this.shown = session.sim.score;
+    this.el['h-perks'].innerHTML = '';
   }
 
   set(key, value, apply) {
     if (this.memo[key] === value) return;
     this.memo[key] = value;
     apply(value);
+  }
+
+  // A quick pulse on something that has just gone up.
+  bump(e) {
+    if (!this.calm) e.animate?.([{ transform: 'scale(1.55) rotate(-6deg)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.5,1)' });
   }
 
   update(sim, dt) {
@@ -32,13 +40,16 @@ export class Hud {
     if (Math.abs(sim.score - this.shown) < 1) this.shown = sim.score;
     text('h-score', fmt(this.shown));
     const m = sim.mult() * (sim.mania > 0 ? 2 : 1);
-    text('h-mult', m > 1 ? `×${m}` : '');
+    this.set('h-mult', m > 1 ? `×${m}` : '', v => { el['h-mult'].textContent = v; if (v) this.bump(el['h-mult']); });
     const mode = session.spec.mode;
     text('h-label', {
       classic: `Stage ${session.label}`, challenge: `Mission ${session.label}`, lab: `Experiment ${session.label}`, daily: 'Daily wall', chaos: `Stage ${sim.boardIndex + 1} of 12`, mystery: 'Daily mystery', weekly: 'Competition', event: `Event stage ${session.label}`, secret: 'Hidden stage', duel: `Beat ${fmt(session.spec.score ?? 0)}`,
       endless: `Row ${sim.stats.depth}`, time: `Wall ${sim.boardIndex + 1}`, boss: session.spec.id === 'gauntlet' ? `Boss ${sim.boardIndex + 1} of 5` : session.label === '?' ? 'Hidden boss' : `Boss ${session.label}`,
     }[mode]);
-    text('h-title', sim.boss ? sim.boss.def.name : sim.room?.name ?? sim.board.twist?.name ?? session.title);
+    text('h-title', sim.boss ? sim.boss.def.name : sim.room?.name ?? sim.board.twist?.name ?? (mode === 'endless' ? LAYERS[layerAt(sim.stats.depth)][1] : session.title));
+    if (mode === 'chaos') this.set('perks', JSON.stringify(sim.perks), () => { // the abilities you are holding
+      el['h-perks'].innerHTML = Object.entries(sim.perks).map(([k, n]) => `<li class="k-${PERKS[k].kind}">${PERKS[k].name}${n > 1 ? ` ×${n}` : ''}</li>`).join('');
+    });
     this.set('prog', Math.round(sim.progress() * 100), v => {
       this.bar.style.transform = `scaleX(${v / 100})`;
       el['h-progress'].setAttribute('aria-valuenow', v);

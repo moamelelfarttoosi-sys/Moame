@@ -5,6 +5,43 @@ import { rgba } from './theme.js';
 const MAX = 520;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
+const SHAPE = {
+  cog(g, p) {
+    g.beginPath();
+    for (let i = 0; i < 16; i++) { const a = p.a + (i / 16) * 6.283; const r = p.s * (i % 4 < 2 ? 1 : 0.72); g.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r); }
+    g.closePath();
+    g.moveTo(p.x + p.s * 0.3, p.y);
+    g.arc(p.x, p.y, p.s * 0.3, 0, 6.283, true);
+    g.fill('evenodd');
+  },
+  stroke(g, p) {
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(p.x - Math.cos(p.a) * p.s, p.y - Math.sin(p.a) * p.s);
+    g.lineTo(p.x + Math.cos(p.a) * p.s, p.y + Math.sin(p.a) * p.s);
+    g.stroke();
+  },
+  pixel(g, p, f) { // snaps to a grid, as a screen would
+    if (f > 0.5 && Math.floor(p.t * 24) % 2) return;
+    g.fillRect(Math.round(p.x / 4) * 4, Math.round(p.y / 4) * 4, p.s, p.s);
+  },
+  pane(g, p) {
+    g.beginPath();
+    for (let i = 0; i < 3; i++) g.lineTo(p.x + Math.cos(p.a + i * 2.1) * p.s, p.y + Math.sin(p.a + i * 2.1) * p.s * (i ? 1 : 0.6));
+    g.closePath();
+    g.globalAlpha *= 0.55 + 0.45 * Math.abs(Math.cos(p.a)); // catches the light as it turns
+    g.fill();
+    g.lineWidth = 1.2;
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+  },
+  star(g, p, f) {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) { const r = p.s * (1 - f * 0.5) * (i % 2 ? 0.32 : 1); const a = p.a + (i / 8) * 6.283; g.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r); }
+    g.fill();
+  },
+};
+
 export class Particles {
   constructor() {
     this.list = [];
@@ -51,6 +88,16 @@ export class Particles {
     if (style === 'sparks') this.sparks(x, y, '#ffd36b', 12, 460);
     if (style === 'coins') each(5, () => ({ kind: 'coin', vx: rnd(-160, 160), vy: rnd(-340, -120), g: 900, a: rnd(0, 6), va: rnd(8, 14), s: rnd(5, 7), life: rnd(0.6, 0.9), color: '#f2c14e' }));
     if (style === 'confetti') each(9, i => ({ kind: 'paper', vx: rnd(-220, 220), vy: rnd(-300, -60), drag: 2.2, g: 360, a: rnd(0, 6), va: rnd(-12, 12), s: rnd(4, 7), life: rnd(0.8, 1.3), color: ['#e5482d', '#f2a71b', '#25b7a6', '#3c70d6', '#cc5288', '#fff1d9'][i % 6] }));
+    // The materials of the universes.
+    const two = [colors[0], colors[1] ?? colors[0]];
+    if (style === 'rubble') { each(3, i => ({ kind: 'shard', vx: rnd(-150, 150), vy: rnd(-160, 0), g: 1300, a: rnd(0, 6), va: rnd(-5, 5), s: rnd(8, 13), n: 5, life: rnd(0.6, 1), color: colors[i % colors.length] })); each(3, () => ({ kind: 'smoke', vx: rnd(-50, 50), vy: rnd(-40, 0), s: rnd(14, 22), life: 0.6, color: '#d8c0b0' })); }
+    if (style === 'cogs') { each(4, i => ({ kind: 'cog', vx: rnd(-240, 240), vy: rnd(-320, -60), g: 1000, a: rnd(0, 6), va: rnd(-14, 14), s: rnd(5, 10), life: rnd(0.6, 1), color: i % 3 ? '#e0b45c' : two[0] })); this.sparks(x, y, '#ffe6a8', 5, 380); }
+    if (style === 'scraps') each(8, i => ({ kind: 'paper', vx: rnd(-200, 200), vy: rnd(-260, -40), drag: 2.4, g: 300, a: rnd(0, 6), va: rnd(-10, 10), s: rnd(6, 11), life: rnd(0.8, 1.4), color: i % 3 ? two[i % 2] : '#fff6e2' }));
+    if (style === 'embers') { each(4, () => ({ kind: 'shard', vx: rnd(-190, 190), vy: rnd(-200, 0), g: 1000, a: rnd(0, 6), va: rnd(-9, 9), s: rnd(6, 11), n: 3, life: rnd(0.5, 0.8), color: '#2a1a28' })); each(8, () => ({ kind: 'spark', vx: rnd(-70, 70), vy: rnd(-330, -90), drag: 1.6, s: rnd(2, 4), life: rnd(0.5, 1), color: two[0] })); }
+    if (style === 'strokes') each(9, i => ({ kind: 'stroke', vx: rnd(-260, 260), vy: rnd(-240, 60), drag: 2.6, a: rnd(0, 6), va: rnd(-6, 6), s: rnd(8, 16), life: rnd(0.4, 0.8), color: i % 3 ? '#ffffff' : two[0] }));
+    if (style === 'pixels') each(12, i => ({ kind: 'pixel', vx: rnd(-240, 240), vy: rnd(-240, 160), drag: 2.4, s: 4 + (i % 3) * 3, life: rnd(0.3, 0.75), color: i % 4 ? two[0] : '#eafff4' }));
+    if (style === 'panes') each(8, i => ({ kind: 'pane', vx: rnd(-220, 220), vy: rnd(-240, 10), g: 900, a: rnd(0, 6), va: rnd(-8, 8), s: rnd(6, 12), life: rnd(0.5, 1), color: i % 4 ? two[0] : '#fff0c8' }));
+    if (style === 'stars') each(7, i => ({ kind: 'star', vx: rnd(-150, 150), vy: rnd(-190, 20), drag: 2.2, a: rnd(0, 6), va: rnd(-4, 4), s: rnd(5, 10), life: rnd(0.6, 1.1), color: i % 2 ? '#ffe2a0' : two[0] }));
     if (style === 'arc') {
       this.sparks(x, y, '#3df0d8', 5, 300);
       for (let i = this.count(2); i--;) this.bolt(x, y, x + rnd(-80, 80), y + rnd(-60, 60), i ? '#ff3f8e' : '#3df0d8');
@@ -159,6 +206,10 @@ export class Particles {
         if (p.kind === 'coin') g.ellipse(p.x, p.y, Math.abs(Math.cos(p.a)) * p.s + 0.8, p.s, 0, 0, 6.283);
         else g.ellipse(p.x + Math.sin(p.t * 5 + p.s) * 8, p.y, p.s, p.s * 0.5, p.a, 0, 6.283);
         g.fill();
+      } else if (SHAPE[p.kind]) {
+        g.globalAlpha = f > 0.6 ? (1 - f) / 0.4 : 1;
+        g.fillStyle = g.strokeStyle = p.color;
+        SHAPE[p.kind](g, p, f);
       } else if (p.kind === 'paper') {
         g.globalAlpha = f > 0.7 ? (1 - f) / 0.3 : 1;
         g.fillStyle = p.color;

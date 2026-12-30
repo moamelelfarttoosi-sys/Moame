@@ -30,6 +30,7 @@ export const ITEMS = [
   it('trail', 't-comet', 'Comet', 'epic', ev('cosmic'), { a: '#ffffff', b: '#7a6bff' }),
   it('trail', 't-ribbon', 'Victory ribbon', 'epic', ev('cup'), { a: '#ffffff', b: '#e5482d' }),
   it('trail', 'prism', 'Majolica', 'legend', 600, { a: '#ffffff', b: 'prism' }),
+  it('trail', 't-gold', 'Gold leaf', 'legend', { secret: 'corners' }, { a: '#fff6d0', b: '#f2b01e' }),
   it('trail', 't-ghost', 'Ghost light', 'legend', { secret: 'code' }, { a: '#ffffff', b: '#9fb8ff' }),
 
   it('effect', 'e-shards', 'Broken clay', 'common', start, { style: 'shards' }),
@@ -63,6 +64,7 @@ export const ITEMS = [
   it('avatar', 'v-core', 'The Core', 'rare', { boss: 'core' }, { bg: '#0d3a45', art: 'boss:core' }),
   it('avatar', 'v-frac', 'The Fracture', 'epic', { boss: 'fracture' }, { bg: '#241a4d', art: 'boss:fracture' }),
   it('avatar', 'v-over', 'The Overlord', 'legend', { boss: 'overlord' }, { bg: '#2e060a', art: 'boss:overlord' }),
+  it('avatar', 'v-cat', 'The kiln cat', 'epic', { secret: 'cat' }, { bg: '#7a3a12', art: 'cat:0' }),
   it('avatar', 'v-potter', 'The First Potter', 'legend', { boss: 'potter' }, { bg: '#1c050d', art: 'boss:potter' }),
 
   it('frame', 'f-plain', 'Bisque', 'common', start, { c: ['#c98b6a', '#8a4a32'] }),
@@ -98,6 +100,9 @@ export const SECRETS = [
   { id: 'kiln', name: 'The old kiln', hint: 'The name on the front door is a game too. Keep it going.', about: 'You kept the title ball in the air ten times. A hidden stage is open in Stages.', item: 'n-keeper' },
   { id: 'potter', name: 'The First Potter', hint: 'Some bricks cannot be seen. Find eight.', about: 'You found eight secret bricks. Someone is waiting under Boss.' },
   { id: 'rooms', name: 'Behind the bricks', hint: 'Some secret bricks hide a door. There are five.', about: 'You cleared all five secret rooms.', item: 'n-door' },
+  { id: 'cat', name: 'The kiln cat', hint: 'Someone crosses the field now and then. Say hello.', about: 'You met the kiln cat. It has decided to follow you.', item: 'v-cat' },
+  { id: 'corners', name: 'Four corners', hint: 'Every wall has four. Take them early.', about: 'You broke all four corners while half the wall stood, and the rest turned to gold.', item: 't-gold' },
+  { id: 'cannon', name: 'Cannonball', hint: 'Two power-ups, one very bad idea.', about: 'A giant ball and a powder ball are the same ball.' },
   { id: 'lucky', name: 'Lucky sevens', hint: 'A certain score, to the last three digits.', about: 'You finished a run on a score ending in 770 or 777.', item: 'f-lucky' },
   { id: 'code', name: 'Ghost light', hint: 'An old arcade ritual, done at the front door.', about: 'Up, up, down, down, left, right, left, right.', item: 't-ghost' },
 ];
